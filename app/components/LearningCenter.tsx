@@ -13,9 +13,12 @@ type Tab="courses"|"quiz"|"ask";
 type LearningLocation={reading:boolean;quizScope:string;tab:Tab;lessonId:string};
 const subscribeHydration=()=>()=>{};
 function readLocation():LearningLocation {
-  const params=new URLSearchParams(typeof window==="undefined"?"":window.location.search);
-  const t=params.get("tab"),id=params.get("lesson"),exists=lessons.some(l=>l.id===id);
-  return {tab:t==="ask"||t==="quiz"?t:"courses",reading:exists,lessonId:exists?id!:"jobs",quizScope:params.get("scope")==="wrong"?"wrong":lessons.some(l=>l.id===params.get("scope"))?params.get("scope")!:""};
+  const params=new URLSearchParams(window.location.search);
+  const requestedTab=params.get("tab"),requestedLesson=params.get("lesson"),requestedScope=params.get("scope");
+  const tab=requestedTab==="ask"||requestedTab==="quiz"?requestedTab:"courses";
+  const lesson=lessons.find(item=>item.id===requestedLesson);
+  const quizScope=tab==="quiz"&&requestedScope&&(requestedScope==="wrong"||lessons.some(item=>item.id===requestedScope))?requestedScope:"";
+  return {tab,reading:tab==="courses"&&Boolean(lesson),lessonId:lesson?.id??"jobs",quizScope};
 }
 function readSavedLearning():{progress:LearningProgress;error:string} {
   try{return {progress:readLearning(typeof window==="undefined"?null:JSON.parse(localStorage.getItem(learningKey)||"null")),error:""};}
@@ -45,16 +48,19 @@ function LearningCenterContent(){
     setSaved({progress:next,error});
   }
 
-  function chooseTab(t:Tab){
-    setLocation(old=>({...old,tab:t,reading:t==="courses"?false:old.reading}));
-    window.history.pushState({},"",t==="courses"?"/learn":"/learn?tab="+t);
+  function chooseTab(t:Tab,scope=t==="quiz"?quizScope:""){
+    const params=new URLSearchParams();
+    if(t!=="courses")params.set("tab",t);
+    if(scope)params.set("scope",scope);
+    setLocation(old=>({...old,tab:t,reading:false,quizScope:scope}));
+    window.history.pushState({},"",params.size?"/learn?"+params:"/learn");
   }
   function openLesson(id:string){
     setLocation(old=>({...old,lessonId:id,reading:true,tab:"courses"}));
     window.history.pushState({},"","/learn?lesson="+id);
     window.scrollTo({top:0,behavior:"instant"});
   }
-  function practice(value:string){setLocation(old=>({...old,quizScope:value}));setQuizRun(n=>n+1);chooseTab("quiz");window.scrollTo({top:0});}
+  function practice(value:string){setQuizRun(n=>n+1);chooseTab("quiz",value);window.scrollTo({top:0});}
   function ask(value:string){setQuestion(value);chooseTab("ask");window.scrollTo({top:0});}
   const lesson=lessons.find(l=>l.id===lessonId)!;
   const inLesson=tab==="courses"&&reading;

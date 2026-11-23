@@ -19,6 +19,12 @@ const missing=await ask({question:'番茄炒蛋怎么做'});assert.equal((await 
 assert.equal((await ask({question:''})).status,400);
 assert.equal((await ask({question:'字'.repeat(301)})).status,400);
 assert.equal((await ask({question:'兼职培训费'},{Origin:'https://untrusted.example'})).status,403);
+const oversizedQuestion={question:'字'.repeat(7000)};
+assert.equal((await ask(oversizedQuestion,{Origin:'https://untrusted.example'})).status,403);
+assert.equal((await ask(oversizedQuestion)).status,413);
+const afterRejection=await ask({question:'番茄炒蛋怎么做'});
+assert.equal(afterRejection.status,200);
+assert.equal((await afterRejection.json()).engine,'none');
 const review=(body,headers={})=>fetch(base+'/api/reflection',{method:'POST',headers:{'Content-Type':'application/json',...headers},body:JSON.stringify(body)});
 const reviewInput={variant:'R',actions:[{id:'end',kind:'decision',decision:'pause'}]};
 assert.equal((await review({input:reviewInput})).status,400);

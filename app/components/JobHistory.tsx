@@ -1,5 +1,4 @@
 "use client";
-import Link from 'next/link';
 import {useSyncExternalStore} from 'react';
 import {jobStories,isJobRun,JOB_RUN_KEY,type JobRun} from '@/lib/job-workshop';
 import {JOB_HISTORY_KEY,readJobHistory,jobHistoryWithCurrent} from '@/lib/job-history';
@@ -15,5 +14,5 @@ export function useJobRecords(){
 export function JobRunRecord({fallback}:{fallback?:React.ReactNode}){
  const {runs,error}=useJobRecords();
  if(!runs.length)return error?<p role="status">{error}</p>:fallback??null;
- return <section className="job-history" aria-label="求职演练记录"><header><h2>我的情境练习</h2><span>{runs.length} 轮记录 · 保存在此浏览器</span></header>{runs.map(run=><article key={run.id}><div><small>{run.mode==='learning'?'引导演练':'独立挑战'} · {run.decision?'已完成':'未结束'}</small><h3>{jobStories[run.mode].title}</h3><time>{new Date(run.logs[0].at).toLocaleString('zh-CN',{month:'long',day:'numeric',hour:'2-digit',minute:'2-digit'})}</time><p>{run.decision?decisions[run.decision]:'尚未作出决定'} · {run.logs.filter(l=>l.action==='user'||l.action==='actor').length} 条对话消息</p></div><div>{run.decision?<Link href={'/review?run='+encodeURIComponent(run.id)}>查看复盘与对话 ↗</Link>:<Link href={'/simulation?run='+encodeURIComponent(run.id)}>继续这次练习 ↗</Link>}<button onClick={()=>{const url=URL.createObjectURL(new Blob([JSON.stringify(run,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download=`识局-求职演练-${run.id}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}}>导出记录</button></div></article>)}</section>;
+ return <section className="job-history" aria-label="求职演练记录"><header><h2>我的情境练习</h2><span>{runs.length} 轮记录 · 保存在此浏览器</span></header>{runs.map(run=><article key={run.id}><div><small>{run.mode==='learning'?'引导演练':'独立挑战'} · {run.decision?'已完成':'未结束'}</small><h3>{jobStories[run.mode].title}</h3><time>{new Date(run.logs[0].at).toLocaleString('zh-CN',{month:'long',day:'numeric',hour:'2-digit',minute:'2-digit'})}</time><p>{run.decision?decisions[run.decision]:'尚未作出决定'} · {run.logs.filter(l=>l.action==='user'||l.action==='actor').length} 条对话消息</p></div><div>{run.decision?<a href={'/review?run='+encodeURIComponent(run.id)}>查看复盘与对话 ↗</a>:<a href={'/simulation?run='+encodeURIComponent(run.id)}>继续这次练习 ↗</a>}<button onClick={()=>{const url=URL.createObjectURL(new Blob([JSON.stringify(run,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download=`识局-求职演练-${run.id}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}}>导出记录</button></div></article>)}</section>;
 }

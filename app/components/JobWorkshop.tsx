@@ -1,6 +1,5 @@
 "use client";
 import {useEffect,useRef,useState,useSyncExternalStore} from 'react';
-import Link from 'next/link';
 import {ArrowLeft,ArrowRight,FileText,Search,Smile,Paperclip,MoreHorizontal,X,MessageSquare,BookOpen,ChevronRight,ShieldCheck,Folder,HelpCircle,CornerUpLeft} from 'lucide-react';
 import {JobPosting,JobDocumentReader} from './JobDocuments';
 import {SiteNav} from './SiteNav';
@@ -49,7 +48,7 @@ export function JobWorkshop({reviewOnly=false,fallback}:{reviewOnly?:boolean;fal
  try{const response=await fetch('/api/dialogue',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jobWorkshop:true,...input}),signal:AbortSignal.any([ctl.signal,AbortSignal.timeout(22000)])});const data=await response.json() as {reply?:unknown;warning?:unknown;engine?:unknown;budgetCode?:unknown};if(!response.ok||(typeof data.reply!=='string'||!data.reply.trim()||data.reply.length>2000))throw Error();if(ctl.signal.aborted||active.current?.id!==next.id)return;save(jobEvent(active.current!,'actor',data.reply as string));setRequiresSignIn(data.budgetCode==='signin');if(typeof data.warning==='string')setNotice(data.warning.slice(0,300));else if(data.engine==='rules')setNotice('本轮使用预设情境回复，可以继续交流与核实。');}
  catch{if(!ctl.signal.aborted&&active.current?.id===next.id){save(jobEvent(active.current!,'actor',jobTurnReply(input)));setNotice('连接暂不可用，已切换到情境预设回复。');}}finally{if(pending.current===ctl){pending.current=null;setBusy(false);}}
  }
- if(requested&&!run)return <div className="job-module"><SiteNav active={reviewOnly?'/review':'/simulation'}/><main className="job-report"><p>这轮记录在当前浏览器中不可用。</p><Link href="/records">返回学习记录</Link></main></div>;
+ if(requested&&!run)return <div className="job-module"><SiteNav active={reviewOnly?'/review':'/simulation'}/><main className="job-report"><p>这轮记录在当前浏览器中不可用。</p><a href="/records">返回学习记录</a></main></div>;
  if(reviewOnly&&!inChat&&!run?.decision)return <>{fallback}</>;
  if((reviewOnly||inChat)&&run?.decision)return <JobReview run={run} onStart={start} onSaveReflection={(record:ReflectionRecord)=>{try{const updated=persistJobReflection(localStorage,run.id,record);active.current=updated;setVolatile(updated);window.dispatchEvent(new Event('shiju-job'));return true;}catch{return false;}}}/>;
  if(!inChat||!run)return <div className="job-module"><SiteNav active="/simulation"/><main className="job-lobby">{notice&&<p role="status">{notice}</p>}<ScenarioLobby mode={mode} onMode={setMode} ready hasSession={false} completed={false} onStart={()=>start(mode)}/>{run&&!run.decision&&<button className="job-resume" onClick={()=>{setEntered(true);setMode(run.mode);}}>继续上次的{run.mode==='learning'?'引导演练':'独立挑战'}<ArrowRight size={16}/></button>}</main></div>;
