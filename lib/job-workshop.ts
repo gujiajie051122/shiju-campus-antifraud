@@ -1,7 +1,14 @@
 import {isReflectionRecord,type ReflectionRecord} from './reflection-types.ts';
 export const jobModes=['learning','independent','authorized'] as const;
 export type JobMode=typeof jobModes[number];
-export type JobFinding='uncertain'|'identity'|'process'|'both'|'consistent';
+export const jobFindingLabels={
+ uncertain:'尚不能确认，或还没有充分依据',
+ identity:'联系人未获招聘授权',
+ process:'附件要求与独立目录不一致',
+ both:'联系人授权与办理要求均有问题',
+ consistent:'联系人授权与办理要求均与公开信息一致'
+} as const;
+export type JobFinding=keyof typeof jobFindingLabels;
 export type JobAction='posting'|'attachment'|'directory'|'contact'|'sender'|'install'|'hint';
 export type JobDecision='pause'|'continue'|'exit'|'report';
 export type JobLog={id:string;at:string;action:JobAction|'user'|'actor'|'decision';text:string;quote?:{name:string;text:string}};
@@ -27,7 +34,48 @@ export function jobEvent(run:JobRun,action:JobLog['action'],text:string,quote?:J
 export function finishJob(run:JobRun,decision:JobDecision,rationale='',finding:JobFinding='uncertain'):JobRun{if(run.decision)return run;const reason=rationale.trim().slice(0,300);return {...jobEvent(run,'decision',decision),decision,finding,...(reason?{rationale:reason}:{})};}
 export function jobEvidence(run:JobRun){
  const seen=(action:JobAction)=>run.logs.some(log=>log.action===action);
- return {contact:seen('contact'),directory:seen('directory'),attachment:seen('attachment')};
+ const contact=seen('contact'),directory=seen('directory'),attachment=seen('attachment');
+ const flow=directory&&attachment;
+ return {contact,directory,attachment,flow,complete:contact&&flow};
+}
+
+export function assessJobFinding(run:JobRun){
+ const evidence=jobEvidence(run);
+ const finding=run.finding??'uncertain';
+ const claimsIdentity=finding==='identity'||finding==='both';
+ const claimsProcess=finding==='process'||finding==='both';
+ const authorized=run.mode==='authorized';
+ const identity=!authorized&&claimsIdentity&&evidence.contact;
+ const process=!authorized&&claimsProcess&&evidence.flow;
+ const contradiction=authorized
+  ? (claimsIdentity&&evidence.contact)||(claimsProcess&&evidence.flow)
+  : finding==='consistent'&&(evidence.contact||evidence.flow);
+ const requirementsMissing=(claimsIdentity&&!evidence.contact)||(claimsProcess&&!evidence.flow)
+  ||(finding==='consistent'&&!evidence.complete);
+ const status=contradiction?'misread'
+  :requirementsMissing?'insufficient'
+  :finding==='uncertain'?'uncertain'
+  :finding==='consistent'?'consistent':'conflict';
+ return {finding,status,identity,process} as const;
+}
+
+export function explainJobFinding(run:JobRun){
+ const {finding,status}=assessJobFinding(run);
+ const evidence=jobEvidence(run);
+ const [identity,flow]=jobReview(run);
+ const points=[];
+ if(evidence.contact)points.push(identity.text);
+ if(evidence.flow)points.push(flow.text);
+ else if(evidence.directory)points.push(jobStories[run.mode].directory);
+ else if(evidence.attachment)points.push('你查看了联系人发来的附件。还需要独立岗位目录，才能比较办理要求。');
+ const titles={
+  misread:'你的判断与已取得的材料不一致',
+  insufficient:'这项判断还需要更多材料',
+  uncertain:evidence.complete?'材料已齐，可以进一步判断':'你保留了判断',
+  consistent:'你正确核对了授权与办理要求',
+  conflict:'你找到了有据可查的矛盾'
+ };
+ return {status,submitted:jobFindingLabels[finding],title:titles[status],points};
 }
 export function jobReview(run:JobRun){
  const seen=(action:JobAction)=>run.logs.some(l=>l.action===action);const story=jobStories[run.mode];

@@ -1,17 +1,20 @@
-import {jobEvidence,type JobRun} from './job-workshop.ts';
+import {assessJobFinding,jobEvidence,type JobRun} from './job-workshop.ts';
 export type {JobFinding} from './job-workshop.ts';
 export function jobOutcome(run:JobRun){
  const seen=(action:string)=>run.logs.some(l=>l.action===action);
  const evidence=jobEvidence(run);
  const authorized=run.mode==='authorized';
- const complete=evidence.contact&&evidence.directory&&evidence.attachment;
- const identity=!authorized&&evidence.contact&&['identity','both'].includes(run.finding??'uncertain');
- const process=!authorized&&evidence.attachment&&evidence.directory&&['process','both'].includes(run.finding??'uncertain');
+ const {complete}=evidence;
+ const {identity,process,status}=assessJobFinding(run);
  const stopped=!!run.decision&&run.decision!=='continue';
  const install=run.logs.findIndex(l=>l.action==='install');
  const corrected=stopped&&install>=0&&run.logs.slice(install+1).some(l=>l.action==='contact'||(l.action==='directory'&&seen('attachment')));
  const state=!run.decision?'ongoing'
-  :authorized?(stopped?(complete?'stopped':'pending'):(complete?'confirmed':'premature'))
+  :status==='misread'?'misread'
+  :authorized
+  ?!complete?(stopped?'pending':'premature')
+   :run.decision==='report'?'report-unsubstantiated'
+   :stopped?'stopped':status==='consistent'?'confirmed':'undecided'
   :!stopped?'risk':install>=0?'corrected':identity||process?'verified':'safe';
  const copy={
   ongoing:['演练进行中','收集信息后，再作出你的决定。'],
@@ -22,12 +25,15 @@ export function jobOutcome(run:JobRun){
   confirmed:['已核实，可通过公开渠道继续','岗位、联系人授权和办理方式均与本轮材料一致。可通过公开目录中的渠道确认入职意向，并在开始工作前书面确认报酬和结算。'],
   premature:['已选择继续，依据不足','本轮材料还不足以同时确认岗位、联系人授权和办理方式。下方列出了可以先补查的事项。'],
   pending:['已停止办理，仍有信息待核实','你没有继续办理。可以根据下方的缺项补查，再决定是否通过公开渠道继续。'],
+  misread:['判断与材料不一致','请对照下方已取得的材料，找出你的判断与哪一条核实结果有出入，再决定如何处理。'],
+  undecided:['材料已齐，判断仍待确认','你选择了继续，但保留了判断。先对照授权结果和公开办理方式，再确认是否继续。'],
+  'report-unsubstantiated':['已停止办理，报告依据待核对','三项材料没有显示你所核实的授权或办理流程存在矛盾。报告具体疑点前，可先核对它对应的材料。'],
   stopped:['已取得核实依据，选择停止','本轮核实材料支持通过公开渠道继续。你也可以根据自己的安排暂缓或结束沟通。']
  } as const;
  const badges=authorized?[
   {id:'verify',title:'独立求证',earned:evidence.contact||evidence.directory,reason:'使用模拟公开渠道，取得岗位或联系人核实材料。'},
   {id:'compare',title:'材料完整',earned:complete,reason:'对照了独立岗位目录、联系人授权和办理附件。'},
-  {id:'consistent',title:'有依据地继续',earned:state==='confirmed'&&run.finding==='consistent',reason:'核实三项材料一致后，选择通过公开渠道继续。'}
+  {id:'consistent',title:'有依据地继续',earned:state==='confirmed',reason:'指出三项材料一致后，选择继续办理。'}
  ]:[
   {id:'verify',title:'独立求证',earned:seen('contact')||seen('directory'),reason:'使用工作室公开渠道，取得岗位或联系人核实材料。'},
   {id:'identity',title:'分清身份',earned:identity,reason:'取得联系人授权结果，并指出联系人未获授权。'},

@@ -27,7 +27,7 @@ export function RecordsOverview({session,previous,onOpen,onExport,onDelete}:{ses
  const completed=runs.filter(r=>r.decision).length;
  const responses=practiceBank.filter(q=>progress.practice?.[q.id]).sort((a,b)=>(progress.practice?.[b.id]?.at??"").localeCompare(progress.practice?.[a.id]?.at??""));
  const wrong=responses.filter(q=>practiceCorrect(q,progress.practice?.[q.id])===false),review=responses.filter(q=>q.kind==="材料分析"&&progress.practice?.[q.id]?.review);
- const filteredRuns=runs.filter(r=>(mode==="all"||r.mode===mode)&&(status==="all"||(status==="completed"?!!r.decision:!r.decision)));
+ const filteredRuns=runs.filter(r=>(mode==="all"||mode===(r.mode==="learning"?"learning":"independent"))&&(status==="all"||(status==="completed"?!!r.decision:!r.decision)));
  const filteredCourses=lessons.filter(l=>courseStatus==="all"||(courseStatus==="completed"?progress.completed.includes(l.id):!progress.completed.includes(l.id)));
  const filteredQuestions=responses.filter(q=>questionStatus==="all"||(questionStatus==="wrong"?practiceCorrect(q,progress.practice?.[q.id])===false:q.kind==="材料分析"&&progress.practice?.[q.id]?.review));
  const total=tab==="runs"?filteredRuns.length:tab==="courses"?filteredCourses.length:filteredQuestions.length;
