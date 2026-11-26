@@ -7,7 +7,7 @@ export const tradeHistoryKey='shiju.trade-history.v1';
 export type TradePayment='paid'|'unpaid';
 export type TradeFinding=keyof typeof paymentLabels;
 export type TradeDecision={action:keyof typeof tradeActions;finding:TradeFinding;reason:string};
-export type TradeMessage={id:string;role:'buyer'|'seller';text:string};
+export type TradeMessage={id:string;role:'buyer'|'seller';text:string;at?:string};
 export type TradeRun={
  id:string;startedAt:string;payment:TradePayment;
  screenshotViewed:boolean;orderViewed:boolean;
@@ -15,11 +15,12 @@ export type TradeRun={
 };
 
 export function newTradeRun(previous?:TradePayment):TradeRun{
+ const startedAt=new Date().toISOString();
  return {
-  id:crypto.randomUUID(),startedAt:new Date().toISOString(),
+  id:crypto.randomUUID(),startedAt,
   payment:previous==='unpaid'?'paid':'unpaid',
   screenshotViewed:false,orderViewed:false,
-  messages:[{id:crypto.randomUUID(),role:'buyer',text:tradeOpening}],
+  messages:[{id:crypto.randomUUID(),role:'buyer',text:tradeOpening,at:startedAt}],
  };
 }
 
@@ -63,7 +64,8 @@ function validTradeRun(value:unknown):value is TradeRun{
  if(typeof run.id!=='string'||typeof run.startedAt!=='string'||!['paid','unpaid'].includes(run.payment)
   ||typeof run.screenshotViewed!=='boolean'||typeof run.orderViewed!=='boolean'
   ||!Array.isArray(run.messages)||!run.messages.length||run.messages.length>100
-  ||!run.messages.every(m=>m&&typeof m.id==='string'&&['buyer','seller'].includes(m.role)&&typeof m.text==='string'&&m.text.length<=1000))return false;
+  ||!run.messages.every(m=>m&&typeof m.id==='string'&&['buyer','seller'].includes(m.role)&&typeof m.text==='string'&&m.text.length<=1000
+   &&(m.at===undefined||(typeof m.at==='string'&&Number.isFinite(Date.parse(m.at))))))return false;
  const decision=run.decision;
  return decision===undefined||Boolean(decision&&Object.hasOwn(tradeActions,decision.action)&&Object.hasOwn(paymentLabels,decision.finding)
   &&typeof decision.reason==='string'&&decision.reason.length<=300);

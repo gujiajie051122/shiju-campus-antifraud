@@ -1,17 +1,52 @@
 "use client";
 
-import {useEffect,useRef,useState,type FormEvent} from 'react';
-import {ArrowLeft,ArrowRight,FileText,MessageSquare,Package,Search} from 'lucide-react';
+import {Fragment,useEffect,useRef,useState,type FormEvent,type ReactNode} from 'react';
+import {ArrowLeft,ArrowRight,ClipboardList,ImageIcon,Package,Send,ShieldCheck,Store,X} from 'lucide-react';
 import {SiteNav} from './SiteNav';
 import {finishTrade,newTradeRun,paymentLabels,readTradeHistory,saveTradeRun,tradeActions,tradeHistoryKey,tradeOrder,tradeOutcome,viewTradeEvidence,type TradeDecision,type TradeFinding,type TradeMessage,type TradeRun} from '@/lib/trade-simulation';
 
-function OrderDetails({payment}:{payment:string}){
+const receiptSource='/documents/trade-buyer-payment.webp';
+const amount=`¥${tradeOrder.price.toFixed(2)}`;
+const panelTitles={receipt:'付款截图',seller:'卖家中心',order:'订单详情',decision:'作出决定'};
+type TradePanel=keyof typeof panelTitles;
+
+function chatTime(at:string){
+ const value=new Date(at);
+ return Number.isFinite(value.getTime())?value.toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',hour12:false}):'';
+}
+
+function TradeProduct({compact=false}:{compact?:boolean}){
+ return <div className={`trade-product${compact?' trade-product-compact':''}`}>
+  <div className="trade-product-photo" role="img" aria-label="叠放的二手教材"/>
+  <div><strong>{tradeOrder.product}</strong><span>订单 {tradeOrder.id}</span></div>
+  <b>{amount}</b>
+ </div>;
+}
+
+function OrderDetails({payment}:{payment:'paid'|'unpaid'}){
  return <dl className="trade-order-details">
-  <div><dt>商品</dt><dd>{tradeOrder.product}</dd></div>
   <div><dt>订单编号</dt><dd>{tradeOrder.id}</dd></div>
-  <div><dt>金额</dt><dd>¥{tradeOrder.price.toFixed(2)}</dd></div>
-  <div><dt>付款状态</dt><dd><strong>{payment}</strong></dd></div>
+  <div><dt>买家</dt><dd>{tradeOrder.buyer}</dd></div>
+  <div><dt>订单金额</dt><dd>{amount}</dd></div>
+  <div><dt>交付方式</dt><dd>校内自提</dd></div>
+  <div><dt>付款状态</dt><dd><strong className={`trade-order-state is-${payment}`}>{paymentLabels[payment]}</strong></dd></div>
  </dl>;
+}
+
+function TradeDialog({title,onClose,children}:{title:string;onClose:()=>void;children:ReactNode}){
+ const dialog=useRef<HTMLDialogElement>(null);
+ const heading=useRef<HTMLHeadingElement>(null);
+ useEffect(()=>{
+  const node=dialog.current;
+  node?.showModal();
+  return ()=>node?.close();
+ },[]);
+ useEffect(()=>{heading.current?.focus({preventScroll:true});},[title]);
+ return <dialog ref={dialog} className="trade-dialog" aria-labelledby="trade-dialog-title"
+  onCancel={event=>{event.preventDefault();onClose();}} onClick={event=>{if(event.target===event.currentTarget)onClose();}}>
+  <header><h2 id="trade-dialog-title" ref={heading} tabIndex={-1}>{title}</h2><button type="button" aria-label="关闭窗口" onClick={onClose}><X size={20}/></button></header>
+  <div className="trade-dialog-body">{children}</div>
+ </dialog>;
 }
 
 export function TradeWorkshop(){
@@ -25,8 +60,10 @@ export function TradeWorkshop(){
  const [draft,setDraft]=useState('');
  const [replyStatus,setReplyStatus]=useState('');
  const [busy,setBusy]=useState(false);
+ const [panel,setPanel]=useState<TradePanel|null>(null);
  const active=useRef<TradeRun|null>(null);
  const pending=useRef<AbortController|null>(null);
+ const conversation=useRef<HTMLOListElement>(null);
 
  useEffect(()=>{
   try{
@@ -40,6 +77,11 @@ export function TradeWorkshop(){
   setLoaded(true);
   return ()=>pending.current?.abort();
  },[]);
+
+ useEffect(()=>{
+  const thread=conversation.current;
+  if(thread)thread.scrollTop=thread.scrollHeight;
+ },[run?.messages.length,busy]);
 
  function persist(next:TradeRun){
   let current=next;
@@ -64,6 +106,7 @@ export function TradeWorkshop(){
   setDraft('');
   setReplyStatus('');
   setBusy(false);
+  setPanel(null);
   window.scrollTo(0,0);
  }
 
@@ -75,7 +118,9 @@ export function TradeWorkshop(){
  }
 
  function openEvidence(kind:'screenshot'|'order'){
-  if(active.current)persist(viewTradeEvidence(active.current,kind));
+  if(!active.current)return;
+  if(!active.current.decision)persist(viewTradeEvidence(active.current,kind));
+  setPanel(kind==='screenshot'?'receipt':'order');
  }
 
  async function send(event:FormEvent){
@@ -83,7 +128,7 @@ export function TradeWorkshop(){
   const current=active.current;
   const text=draft.trim();
   if(!current||current.decision||pending.current||!text||current.messages.length>=99)return;
-  const userMessage:TradeMessage={id:crypto.randomUUID(),role:'seller',text};
+  const userMessage:TradeMessage={id:crypto.randomUUID(),role:'seller',text,at:new Date().toISOString()};
   persist({...current,messages:[...current.messages,userMessage]});
   setDraft('');
   setReplyStatus('');
@@ -100,7 +145,7 @@ export function TradeWorkshop(){
    if(!response.ok||typeof reply?.reply!=='string'||!reply.reply.trim()||reply.reply.length>180)throw Error('无效回复');
    const latest=active.current;
    if(controller.signal.aborted||latest?.id!==current.id||latest.decision)return;
-   persist({...latest,messages:[...latest.messages,{id:crypto.randomUUID(),role:'buyer',text:reply.reply}]});
+   persist({...latest,messages:[...latest.messages,{id:crypto.randomUUID(),role:'buyer',text:reply.reply,at:new Date().toISOString()}]});
    setReplyStatus(reply.engine==='model'?'买家回复由模型生成。':typeof reply.warning==='string'?reply.warning:'当前显示规则回复。');
   }catch{
    if(!controller.signal.aborted)setReplyStatus('买家暂时无法回复，仍可查阅材料并提交判断。');
@@ -116,6 +161,7 @@ export function TradeWorkshop(){
   pending.current=null;
   setBusy(false);
   persist(finishTrade(active.current,{action:selectedAction,finding,reason}));
+  setPanel(null);
   window.scrollTo(0,0);
  }
 
@@ -132,58 +178,94 @@ export function TradeWorkshop(){
  return <div className="trade-module">
   <SiteNav active="/simulation"/>
   <main className="trade-main">
-   <a className="trade-back" href="/simulation"><ArrowLeft size={16}/>情境选择</a>
+   <div className="trade-topline"><a className="trade-back" href="/simulation"><ArrowLeft size={16}/>情境选择</a><span className="trade-simulation-label">教学模拟</span></div>
    {storageIssue&&<p className="trade-notice" role="status">{storageIssue}</p>}
    {!run&&<header className="trade-intro">
-    <span>情境模拟 · 校园二手交易</span>
+    <span>校园二手交易</span>
     <h1>教材可以交付了吗？</h1>
     <p>你在校园交易平台转卖一本教材。买家发来了付款截图，请核实订单，再决定是否交付。</p>
     <button className="trade-primary" type="button" disabled={!loaded} onClick={start}>进入二手交易情境<ArrowRight size={18}/></button>
    </header>}
-   {run&&!run.decision&&<><header className="trade-heading"><span>校园二手交易 · 模拟成交</span><h1>教材可以交付了吗？</h1></header>
+   {run&&!run.decision&&<>
+    <header className="trade-workspace-head">
+     <div><span>校园二手交易</span><h1>教材可以交付了吗？</h1></div>
+     <TradeProduct compact/>
+    </header>
     <div className="trade-columns">
-     <section className="trade-panel" aria-labelledby="trade-chat">
-      <div className="trade-panel-title"><MessageSquare size={20}/><h2 id="trade-chat">与{tradeOrder.buyer}的聊天</h2></div>
-      <ol className="trade-messages" aria-label="买家会话" aria-live="polite">
-       {run.messages.map(message=><li key={message.id} className={message.role==='seller'?'trade-own-message':''}><small>{message.role==='seller'?'我 · 卖家':tradeOrder.buyer+' · 买家'}</small><p>{message.text}</p></li>)}
+     <section className="trade-panel trade-chat" aria-labelledby="trade-chat-title">
+      <header className="trade-chat-header"><span className="trade-avatar" aria-hidden="true">周</span><div><h2 id="trade-chat-title">{tradeOrder.buyer}</h2><p>买家 · 交易会话</p></div></header>
+      <ol className="trade-messages" aria-label="买家会话" aria-live="polite" ref={conversation}>
+       {run.messages.map((message,index)=>{
+        const at=message.at??(index===0?run.startedAt:undefined);
+        return <Fragment key={message.id}>
+         <li className={message.role==='seller'?'trade-own-message':'trade-buyer-message'}>
+          <div className="trade-message-meta"><span>{message.role==='seller'?'我':tradeOrder.buyer}</span>{at&&<time dateTime={at}>{chatTime(at)}</time>}</div>
+          <p>{message.text}</p>
+         </li>
+         {index===0&&<li className="trade-attachment-item"><button className="trade-attachment" type="button" onClick={()=>openEvidence('screenshot')} aria-label="查看买家付款截图">
+          <img src={receiptSource} alt="" width={52} height={62}/>
+          <span><strong>付款截图</strong><small>图片附件 · {run.screenshotViewed?'已查看':'查看原图'}</small></span><ImageIcon size={18} aria-hidden="true"/>
+         </button></li>}
+        </Fragment>;
+       })}
+       {busy&&<li className="trade-typing" role="status">正在等待买家回复…</li>}
       </ol>
-      <button className="trade-secondary" type="button" aria-expanded={run.screenshotViewed} onClick={()=>openEvidence('screenshot')}><FileText size={17}/>查看买家付款截图</button>
-      {run.screenshotViewed&&<div className="trade-screenshot"><span>聊天附件 · 买家提供</span><h3>支付成功</h3><OrderDetails payment="支付成功"/></div>}
       <form className="trade-composer" onSubmit={send}>
-       <label htmlFor="trade-message">给买家发消息</label>
-       <div><input id="trade-message" value={draft} onChange={event=>setDraft(event.target.value)} maxLength={1000} placeholder="询问这笔交易"/><button type="submit" disabled={!draft.trim()||busy||run.messages.length>=99}>{busy?'等待回复':'发送'}</button></div>
+       <div><input id="trade-message" aria-label="给买家发消息" value={draft} onChange={event=>setDraft(event.target.value)} maxLength={1000} placeholder="给买家发消息"/><button type="submit" disabled={!draft.trim()||busy||run.messages.length>=99}><Send size={16}/><span>发送</span></button></div>
        {replyStatus&&<p role="status">{replyStatus}</p>}
       </form>
      </section>
      <div className="trade-side">
-      <section className="trade-panel" aria-labelledby="trade-platform">
-       <div className="trade-panel-title"><Package size={20}/><h2 id="trade-platform">模拟交易平台</h2></div>
-       <p>卖家中心 · 我的订单</p>
-       <button className="trade-secondary" type="button" aria-expanded={run.orderViewed} onClick={()=>openEvidence('order')}><Search size={17}/>打开本人卖家订单</button>
-       {run.orderViewed&&<div className="trade-platform-order"><span>本人账号 · 订单详情</span><OrderDetails payment={paymentLabels[run.payment]}/></div>}
+      <section className="trade-panel trade-side-card" aria-labelledby="trade-platform">
+       <div className="trade-panel-title"><span className="trade-panel-icon"><Store size={20}/></span><div><h2 id="trade-platform">卖家中心</h2><p>本人账号 · 我的订单</p></div></div>
+       <button className="trade-secondary trade-workspace-button" type="button" aria-haspopup="dialog" onClick={()=>setPanel('seller')}>进入卖家中心<ArrowRight size={16}/></button>
       </section>
-      <form className="trade-panel trade-decision" onSubmit={submit}>
-       <h2>提交本轮判断</h2>
-       <label htmlFor="trade-finding">你认为这笔订单当前是什么状态？</label>
-       <select id="trade-finding" value={finding} onChange={event=>setFinding(event.target.value as TradeFinding)}>{Object.entries(paymentLabels).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select>
-       <fieldset><legend>你打算怎么处理？</legend>{Object.entries(tradeActions).map(([key,label])=><label key={key}><input type="radio" name="trade-action" value={key} checked={selectedAction===key} onChange={()=>setSelectedAction(key as TradeDecision['action'])}/>{label}</label>)}</fieldset>
-       <label htmlFor="trade-reason">判断依据（选填）</label>
-       <textarea id="trade-reason" value={reason} onChange={event=>setReason(event.target.value)} maxLength={300} rows={2} placeholder="写下你参考的材料"/>
-       <button className="trade-primary" disabled={!selectedAction}>提交并查看复盘<ArrowRight size={16}/></button>
-      </form>
+      <section className="trade-panel trade-side-card" aria-labelledby="trade-evidence">
+       <div className="trade-panel-title"><span className="trade-panel-icon"><ClipboardList size={20}/></span><h2 id="trade-evidence">本轮记录</h2></div>
+       <dl className="trade-evidence-status">
+        <div><dt>买家付款截图<small>来自交易会话</small></dt><dd>{run.screenshotViewed?'已查看':'待查看'}</dd></div>
+        <div><dt>本人卖家订单<small>来自卖家中心</small></dt><dd>{run.orderViewed?'已查看':'待查看'}</dd></div>
+       </dl>
+       <button className="trade-primary trade-workspace-button" type="button" aria-haspopup="dialog" onClick={()=>setPanel('decision')}>作出决定<ArrowRight size={17}/></button>
+      </section>
      </div>
     </div><p className="trade-footnote">本情境的对话、订单和交付均用于教学模拟。</p>
    </>}
-   {run?.decision&&outcome&&<><header className="trade-heading"><span>校园二手交易 · 本轮复盘</span><h1>{outcome.title}</h1><p>{outcome.detail}</p></header>
+   {run?.decision&&outcome&&<><header className="trade-review-heading"><span><ShieldCheck size={18}/>校园二手交易 · 本轮复盘</span><h1>{outcome.title}</h1><p>{outcome.detail}</p></header>
     <div className="trade-columns">
      <section className="trade-panel trade-review"><h2>本轮看到了什么</h2>
-      <article><h3>买家付款截图</h3><p>{run.screenshotViewed?`图中订单 ${tradeOrder.id} 显示「支付成功」。这份材料来自买家。`:'本轮未打开买家付款截图。'}</p></article>
-      <article><h3>本人卖家订单</h3><p>{run.orderViewed?`模拟平台中，同一订单 ${tradeOrder.id} 显示「${paymentLabels[run.payment]}」。`:'本轮未打开本人卖家订单，付款状态仍待独立核实。'}</p></article>
+      <article><h3>买家付款截图</h3><p>{run.screenshotViewed?`图中订单 ${tradeOrder.id} 显示「支付成功」。这份材料来自买家。`:'本轮未打开买家付款截图。'}</p>{run.screenshotViewed&&<button type="button" className="trade-inline" onClick={()=>openEvidence('screenshot')}>回看付款截图</button>}</article>
+      <article><h3>本人卖家订单</h3><p>{run.orderViewed?`模拟平台中，同一订单 ${tradeOrder.id} 显示「${paymentLabels[run.payment]}」。`:'本轮未打开本人卖家订单，付款状态仍待独立核实。'}</p>{run.orderViewed&&<button type="button" className="trade-inline" onClick={()=>openEvidence('order')}>回看订单详情</button>}</article>
       {run.screenshotViewed&&run.orderViewed&&<article><h3>两份材料对照</h3><p>{run.payment==='paid'?'截图和本人订单显示一致，结论以本人订单为依据。':'截图显示支付成功，本人订单显示待付款。应以本人订单为依据。'}</p></article>}
      </section>
      <section className="trade-panel trade-review"><h2>你提交的判断</h2><p>付款状态 · {paymentLabels[run.decision.finding]}</p><p>最终决定 · {tradeActions[run.decision.action]}</p>{run.decision.reason&&<blockquote>{run.decision.reason}</blockquote>}<button type="button" className="trade-primary" onClick={start}>再做一轮二手交易<ArrowRight size={17}/></button></section>
     </div>
    </>}
+   {panel&&run&&<TradeDialog title={panelTitles[panel]} onClose={()=>setPanel(null)}>
+    {panel==='receipt'&&<figure className="trade-receipt-view">
+     <figcaption><ImageIcon size={16}/>买家在会话中发送的原图</figcaption>
+     <img src={receiptSource} width={720} height={1072} alt={`模拟付款截图：${tradeOrder.product}，订单 ${tradeOrder.id}，${amount}，支付成功。`}/>
+    </figure>}
+    {panel==='seller'&&<section className="trade-seller">
+     <div className="trade-seller-bar"><span><Store size={17}/>我的订单</span><small>本人账号 · 模拟平台</small></div>
+     <TradeProduct/>
+     <button type="button" className="trade-primary trade-workspace-button" onClick={()=>openEvidence('order')}>打开本人卖家订单<ArrowRight size={16}/></button>
+    </section>}
+    {panel==='order'&&<section className="trade-platform-order">
+     {!run.decision&&<button type="button" className="trade-inline trade-seller-back" onClick={()=>setPanel('seller')}><ArrowLeft size={15}/>我的订单</button>}
+     <div className="trade-seller-bar"><span><Package size={17}/>校园交易平台</span><small>来自本人卖家账号</small></div>
+     <TradeProduct/>
+     <OrderDetails payment={run.payment}/>
+    </section>}
+    {panel==='decision'&&<form className="trade-decision" onSubmit={submit}>
+     <label htmlFor="trade-finding">你认为这笔订单当前是什么状态？</label>
+     <select id="trade-finding" value={finding} onChange={event=>setFinding(event.target.value as TradeFinding)}>{Object.entries(paymentLabels).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select>
+     <fieldset><legend>你打算怎么处理？</legend>{Object.entries(tradeActions).map(([key,label])=><label key={key}><input type="radio" name="trade-action" value={key} checked={selectedAction===key} onChange={()=>setSelectedAction(key as TradeDecision['action'])}/>{label}</label>)}</fieldset>
+     <label htmlFor="trade-reason">判断依据（选填）</label>
+     <textarea id="trade-reason" value={reason} onChange={event=>setReason(event.target.value)} maxLength={300} rows={3} placeholder="写下你参考的材料"/>
+     <div className="trade-decision-actions"><button type="button" className="trade-secondary" onClick={()=>setPanel(null)}>继续核实</button><button className="trade-primary" disabled={!selectedAction}>提交并查看复盘<ArrowRight size={16}/></button></div>
+    </form>}
+   </TradeDialog>}
    <section id="trade-history" className="trade-history" aria-label="二手交易记录">
     <h2>二手交易记录</h2>
     {!runs.some(item=>item.decision)&&<p>完成一次演练后，可在这里回看判断和材料。</p>}

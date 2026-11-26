@@ -39,6 +39,8 @@ test('trade history restores unfinished and completed records without rewriting 
  const next=newTradeRun();
  saveTradeRun(storage,next);
  assert.deepEqual(readTradeHistory(data.get(tradeHistoryKey)),[next,finished]);
+ const legacy={...finished,messages:finished.messages.map(({at,...message})=>message)};
+ assert.deepEqual(readTradeHistory(JSON.stringify({version:1,runs:[legacy]})),[legacy]);
  assert.equal(viewTradeEvidence(finished,'order'),finished);
  assert.throws(()=>readTradeHistory(JSON.stringify({version:1,runs:[current,current]})));
 });
