@@ -1,4 +1,4 @@
-import {jobStories,jobReview,jobActionLabels,type JobRun,type JobMode,type JobAction,type JobDecision} from './job-workshop.ts';
+import {jobModes,jobStories,jobReview,jobActionLabels,type JobRun,type JobMode,type JobAction,type JobDecision} from './job-workshop.ts';
 import {reflectionContext,type ReflectionContext,type Focus,type Evidence} from './reflection-context.ts';
 
 export type JobReviewInput={mode:JobMode;actions:{id:string;action:JobAction|'decision';decision?:JobDecision}[];selfReport?:{id:string;text:string}};
@@ -21,10 +21,11 @@ export function jobReviewInput(run:JobRun):JobReviewInput{
 export const jobReviewBasis=(input:JobReviewInput)=>JSON.stringify(input);
 export function parseJobReviewInput(value:unknown):JobReviewInput|null{
  if(!value||typeof value!=='object')return null;const v=value as JobReviewInput;
- if(!['learning','independent'].includes(v.mode)||!Array.isArray(v.actions)||!v.actions.length||v.actions.length>8)return null;
+ if(!jobModes.includes(v.mode)||!Array.isArray(v.actions)||!v.actions.length||v.actions.length>8)return null;
  const ids=new Set<string>(),kinds=new Set<string>();const parsed:JobReviewInput['actions']=[];
  for(const a of v.actions){
   if(!a||typeof a.id!=='string'||!(/^[\w-]{1,80}$/).test(a.id)||ids.has(a.id)||kinds.has(a.action)||![...actions,'decision'].includes(a.action))return null;
+  if(a.action==='install'&&v.mode==='authorized')return null;
   if(a.action==='decision'?!decisions.includes(a.decision!):a.decision!==undefined)return null;
   ids.add(a.id);kinds.add(a.action);parsed.push({id:a.id,action:a.action,...(a.action==='decision'?{decision:a.decision}:{})});
  }
@@ -42,7 +43,7 @@ export function jobReflectionContext(input:JobReviewInput):ReflectionContext{
  const candidates:Focus[]=[];
  if(seen('sender')&&!seen('contact'))candidates.push({id:'source',title:'换了号码，来源是否独立？',text:'回拨对方给的号码不能替代公开渠道的联系人授权核实。',evidenceIds:ids('sender'),skill:'independent'});
  candidates.push({id:'identity',title:findings[0].title,text:findings[0].text,evidenceIds:seen('contact')?ids('contact'):['trace'],skill:'independent'});
- candidates.push({id:seen('attachment')&&seen('directory')?'conflict':'terms',title:findings[1].title,text:findings[1].text,evidenceIds:ids('attachment','directory').length?ids('attachment','directory'):['trace'],skill:'terms'});
+ candidates.push({id:input.mode!=='authorized'&&seen('attachment')&&seen('directory')?'conflict':'terms',title:findings[1].title,text:findings[1].text,evidenceIds:ids('attachment','directory').length?ids('attachment','directory'):['trace'],skill:'terms'});
  if(seen('contact')||seen('directory'))candidates.push({id:'checked',title:'核实结果能支持哪些判断？',text:'只把已取得的独立材料用于对应事项。岗位是否存在、联系人是否获授权和办理方式是否一致，需要分别判断。',evidenceIds:ids('directory','contact'),skill:'independent'});
  candidates.push({id:'choice',title:findings[2].title,text:findings[2].text,evidenceIds:[end.id,...ids('directory','contact')],skill:'pause'});
  // Reuse only the self-report hypothesis rules; never reuse legacy scenario facts.
