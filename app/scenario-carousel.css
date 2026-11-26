@@ -1,0 +1,28 @@
+.scenario-carousel-viewport{overflow:hidden;touch-action:pan-y pinch-zoom}
+.scenario-carousel-viewport:focus-visible{outline:2px solid #355a48;outline-offset:3px}
+.scenario-carousel-track{display:flex}
+.scenario-carousel-slide{display:flex;flex:0 0 100%;min-width:0}
+.scenario-carousel-slide>.scenario-hero{flex:1}
+.scenario-hero-trade{background:#172a21}
+.scenario-hero-trade>img{width:77%;left:auto;object-position:70% 62%}
+.scenario-hero-trade::before{content:"";position:absolute;inset:0;z-index:1;background:linear-gradient(90deg,rgba(12,27,22,.96) 0%,rgba(12,27,22,.82) 29%,rgba(12,27,22,.26) 62%,transparent 86%);pointer-events:none}
+.scenario-hero-trade .scenario-hero-copy,.scenario-hero-trade .scenario-disclaimer{z-index:2}
+.scenario-hero-copy a.light-cta{text-decoration:none}
+.scenario-carousel-controls{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:8px 14px;border:1px solid #e0e7e0;border-top:0;background:#f7f9f5;color:#233c30}
+.scenario-carousel-options,.scenario-carousel-arrows{display:flex;align-items:center;gap:8px}
+.scenario-carousel-controls button{font:inherit;color:inherit;background:transparent;border:1px solid transparent;min-height:42px;cursor:pointer}
+.scenario-carousel-options button{padding:8px 12px;border-radius:6px;white-space:nowrap}
+.scenario-carousel-options button[aria-pressed="true"]{background:#dfeae2;border-color:#cbdccf;color:#183629;font-weight:650}
+.scenario-carousel-options button:hover,.scenario-carousel-arrows button:not(:disabled):hover{background:#e7efe8}
+.scenario-carousel-controls :focus-visible{outline:2px solid #355a48;outline-offset:2px}
+.scenario-carousel-arrows button{display:grid;place-items:center;border-color:#c7d4ca;border-radius:50%;width:42px;height:42px}
+.scenario-carousel-arrows button:disabled{opacity:.42;cursor:default}
+.scenario-mode-row .job-resume{margin:10px 0 0}
+@media(max-width:640px){
+ .scenario-carousel-controls{padding:6px 8px;gap:5px}
+ .scenario-carousel-options,.scenario-carousel-arrows{gap:5px}
+ .scenario-carousel-options button{padding:6px 8px;font-size:14px}
+ .scenario-carousel-arrows button{width:38px;height:38px;min-height:38px}
+ .scenario-hero-trade::before{background:linear-gradient(90deg,rgba(12,27,22,.86),rgba(12,27,22,.34))}
+ .scenario-hero-trade>img{width:100%;object-position:77% 50%}
+}

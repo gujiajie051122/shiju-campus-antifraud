@@ -1,6 +1,6 @@
 .trade-module{background:#f3f0e8;color:#202c26;min-height:100vh}
 .trade-main{max-width:1160px;margin:auto;padding:28px 24px 64px}
-.trade-back,.trade-entry a{display:inline-flex;align-items:center;gap:8px;color:#315945;font-weight:650}
+.trade-back{display:inline-flex;align-items:center;gap:8px;color:#315945;font-weight:650}
 .trade-intro,.trade-heading{margin:22px 0 25px;padding:clamp(22px,4vw,48px);border-radius:20px;background:#1b392c;color:#fffdf4}
 .trade-intro>span,.trade-heading>span{font-size:.9rem;color:#c1d7c8}
 .trade-intro h1,.trade-heading h1{font-size:clamp(1.8rem,4vw,3rem);line-height:1.12;margin:.65rem 0}
@@ -38,7 +38,7 @@
 .trade-decision fieldset{border:0;padding:0;margin:5px 0;display:flex;flex-wrap:wrap;gap:8px 13px}
 .trade-decision legend{margin-bottom:6px}
 .trade-decision fieldset label{display:flex;align-items:center;gap:4px;padding:6px 2px}
-.trade-module :focus-visible,.trade-entry a:focus-visible{outline:3px solid #b06323;outline-offset:3px}
+.trade-module :focus-visible{outline:3px solid #b06323;outline-offset:3px}
 .trade-review article{border-top:1px solid #e2e8df;padding-top:5px}
 .trade-review h3{margin:7px 0 3px;font-size:1rem}
 .trade-review p{margin:5px 0 10px}
@@ -50,12 +50,7 @@
 .trade-history button{margin-left:auto}
 .trade-notice{background:#fff4cf;border:1px solid #e2cb8d;padding:9px 12px;border-radius:8px}
 .trade-footnote{margin-top:14px}
-.trade-entry{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:23px 0;padding:18px 22px;border:1px solid #cbd6c8;border-radius:12px;background:#f4f7ef;color:#20372b}
-.trade-entry h2{margin:0 0 5px;font-size:1.2rem}
-.trade-entry p{margin:0}
-.trade-entry a{white-space:nowrap}
 @media(max-width:720px){
  .trade-main{padding:19px 14px 48px}
  .trade-columns{grid-template-columns:minmax(0,1fr)}
- .trade-entry{align-items:flex-start;flex-direction:column}
 }
