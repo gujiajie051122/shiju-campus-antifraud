@@ -225,7 +225,7 @@ export function TradeWorkshop(){
          </li>
          {index===0&&<li className="trade-attachment-item"><button className="trade-attachment" type="button" onClick={()=>openEvidence('screenshot')} aria-label="查看买家付款截图">
           <img src={receiptSource} alt="" width={52} height={62}/>
-          <span><strong>付款截图</strong><small>图片附件 · {run.screenshotViewed?'已查看':'查看原图'}</small></span><ImageIcon size={18} aria-hidden="true"/>
+          <span><strong>付款截图</strong><small>{run.screenshotViewed?'已查看':'查看原图'}</small></span><ImageIcon size={18} aria-hidden="true"/>
          </button></li>}
         </Fragment>;
        })}
