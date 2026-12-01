@@ -1,6 +1,6 @@
 "use client";
 
-import {Fragment,useEffect,useRef,useState,type FormEvent,type ReactNode} from 'react';
+import {Fragment,useCallback,useEffect,useRef,useState,type FormEvent,type ReactNode} from 'react';
 import {ArrowLeft,ArrowRight,ChevronRight,ImageIcon,MessageSquare,Package,Paperclip,Send,ShieldCheck,Store,X} from 'lucide-react';
 import {SiteNav} from './SiteNav';
 import {ScenarioBrief} from './ScenarioBrief';
@@ -9,7 +9,7 @@ import {prepareTradeImage,tradeImageTypes} from '@/lib/trade-image';
 import {validateContextSelection} from '@/lib/reflection-context';
 import type {ReflectionRecord} from '@/lib/reflection-types';
 import {persistTradeReflection,tradeReflectionContext,tradeReviewBasis,tradeReviewInput} from '@/lib/trade-reflection';
-import {finishTrade,newTradeRun,paymentLabels,platformRefundStatus,readTradeHistory,refundActions,refundLabels,refundOrder,refundTask,refundTitle,saveTradeRun,tradeActions,tradeHistoryKey,tradeOrder,tradeOutcome,viewTradeEvidence,type TradeDecision,type TradeEvidence,type TradeFinding,type TradeMessage,type TradeRun} from '@/lib/trade-simulation';
+import {finishTrade,newTradeRun,paymentLabels,platformRefundStatus,readTradeHistory,refundActions,refundLabels,refundOrder,refundTask,saveTradeRun,tradeActions,tradeHistoryKey,tradeOrder,tradeOutcome,viewTradeEvidence,type TradeDecision,type TradeEvidence,type TradeFinding,type TradeMessage,type TradeRun} from '@/lib/trade-simulation';
 
 const receiptSource='/documents/trade-buyer-payment.webp';
 const refundCodeSource='/documents/trade-refund-cash-code.png';
@@ -87,8 +87,8 @@ function TradeDialog({title,onClose,children}:{title:string;onClose:()=>void;chi
 export function TradeWorkshop(){
  const [runs,setRuns]=useState<TradeRun[]>([]);
  const [run,setRun]=useState<TradeRun|null>(null);
- const [requestedScenario,setRequestedScenario]=useState<TradeRun['scenario']>();
  const [loaded,setLoaded]=useState(false);
+ const [historyOnly,setHistoryOnly]=useState(false);
  const [storageIssue,setStorageIssue]=useState('');
  const [selectedAction,setSelectedAction]=useState<TradeDecision['action']|''>('');
  const [finding,setFinding]=useState<TradeFinding>('unknown');
@@ -108,29 +108,8 @@ export function TradeWorkshop(){
  const conversation=useRef<HTMLOListElement>(null);
  const fileInput=useRef<HTMLInputElement>(null);
  const imageSelection=useRef<symbol|null>(null);
-
- useEffect(()=>{
-  try{
-   const query=new URLSearchParams(location.search);
-   const scenario=query.get('mode')==='independent'?'refund':undefined;
-   setRequestedScenario(scenario);
-   const history=readTradeHistory(localStorage.getItem(tradeHistoryKey));
-   const id=query.get('run');
-   const current=id?history.find(item=>item.id===id):history.find(item=>item.scenario===scenario&&!item.decision);
-   setRuns(history);
-   if(current){active.current=current;setRun(current);}
-   else if(id)setStorageIssue('当前浏览器中找不到这轮演练记录。');
-  }catch{setStorageIssue('浏览器里的演练记录暂时无法读取。');}
-  setLoaded(true);
-  return ()=>{pending.current?.abort();imageSelection.current=null;};
- },[]);
-
- useEffect(()=>{
-  const thread=conversation.current;
-  if(thread)thread.scrollTop=thread.scrollHeight;
- },[run?.messages.length,busy,view]);
-
- function persist(next:TradeRun){
+ const initialized=useRef(false);
+ const persist=useCallback((next:TradeRun)=>{
   let current=next;
   let saved=false;
   try{
@@ -143,7 +122,35 @@ export function TradeWorkshop(){
   active.current=current;
   setRun(current);
   return saved;
- }
+ },[]);
+
+ useEffect(()=>{
+  if(!initialized.current){
+   initialized.current=true;
+   const query=new URLSearchParams(location.search);
+   const scenario=query.get('mode')==='independent'?'refund':undefined;
+   const id=query.get('run');
+   const records=!id&&(query.get('history')==='1'||location.hash==='#trade-history');
+   setHistoryOnly(records);
+   let history:TradeRun[]=[];
+   try{history=readTradeHistory(localStorage.getItem(tradeHistoryKey));}
+   catch{setStorageIssue('浏览器里的演练记录暂时无法读取。');}
+   setRuns(history);
+   if(!records){
+    const current=id?history.find(item=>item.id===id):history.find(item=>item.scenario===scenario&&!item.decision);
+    if(current){active.current=current;setRun(current);}
+    else if(id)setStorageIssue('当前浏览器中找不到这轮演练记录。');
+    else persist(newTradeRun(history.find(item=>item.scenario===scenario)?.payment,scenario));
+   }
+   setLoaded(true);
+  }
+  return ()=>{pending.current?.abort();imageSelection.current=null;};
+ },[persist]);
+
+ useEffect(()=>{
+  const thread=conversation.current;
+  if(thread)thread.scrollTop=thread.scrollHeight;
+ },[run?.messages.length,busy,view]);
 
  function changeRun(next:TradeRun|null){
   pending.current?.abort();
@@ -168,7 +175,7 @@ export function TradeWorkshop(){
  }
 
  function start(){
-  const scenario=run?run.scenario:requestedScenario;
+  const scenario=run?.scenario;
   const next=newTradeRun(run?.payment??runs.find(item=>item.scenario===scenario)?.payment,scenario);
   changeRun(next);
   persist(next);
@@ -281,21 +288,15 @@ export function TradeWorkshop(){
  const reflection=run?.reflection;
  const saved=context&&reflection?.basis===basis&&validateContextSelection(reflection.selection,context)?reflection:undefined;
  const lastMessage=run?.messages.at(-1);
- const refund=(run?run.scenario:requestedScenario)==='refund';
+ const refund=run?.scenario==='refund';
  const order=refund?refundOrder:tradeOrder;
  const attachmentTitle=refund?'收款码':'付款截图';
  const backUrl='/simulation?scenario=trade'+(refund?'&mode=independent':'');
  return <div className="trade-module">
   <SiteNav active="/simulation"/>
   <main className="trade-main">
-   <div className="trade-topline"><a className="trade-back" href={backUrl}><ArrowLeft size={16}/>情境选择</a><span className="trade-simulation-label">教学模拟</span></div>
+   <div className="trade-topline"><a className="trade-back" href={historyOnly?'/records?tab=runs':backUrl}><ArrowLeft size={16}/>{historyOnly?'学习记录':'情境选择'}</a>{run&&!run.decision&&<span className="trade-simulation-label">教学模拟 · {refund?'独立挑战':'引导演练'}</span>}</div>
    {storageIssue&&<p className="trade-notice" role="status">{storageIssue}</p>}
-   {loaded&&!run&&<header className="trade-intro">
-    <span>校园二手交易 · {refund?'独立挑战':'引导演练'}</span>
-    <h1>{refund?refundTitle:'教材可以交付了吗？'}</h1>
-    <p>{refund?refundTask:'你在校园交易平台转卖一本教材。买家发来了付款截图，请核实订单，再决定是否交付。'}</p>
-    <button className="trade-primary" type="button" onClick={start}>{refund?'开始独立挑战':'进入二手交易情境'}<ArrowRight size={18}/></button>
-   </header>}
    {run&&!run.decision&&<>
     <section className="trade-market" aria-label="校园二手交易工作台">
      <header className="trade-market-header">
@@ -426,11 +427,11 @@ export function TradeWorkshop(){
      <div className="trade-decision-actions"><button type="button" className="trade-secondary" onClick={()=>setPanel(null)}>继续核实</button><button className="trade-primary" disabled={!selectedAction}>提交并查看复盘<ArrowRight size={16}/></button></div>
     </form>}
    </TradeDialog>}
-   <section id="trade-history" className="trade-history" aria-label="二手交易记录">
-    <h2>二手交易记录</h2>
+   {loaded&&(!run||run.decision)&&<section id="trade-history" className="trade-history" aria-label="二手交易记录">
+    {historyOnly?<h1>二手交易记录</h1>:<h2>二手交易记录</h2>}
     {!runs.some(item=>item.decision)&&<p>完成一次演练后，可在这里回看判断和材料。</p>}
     {runs.filter(item=>item.decision).map(item=><article key={item.id}><span className="trade-history-mode">{item.scenario==='refund'?'独立挑战':'引导演练'}</span><a href={reviewUrl(item.id)}>{tradeOutcome(item).title}</a><time dateTime={item.startedAt}>{new Date(item.startedAt).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})}</time><button className="trade-secondary" type="button" onClick={()=>exportRun(item)}>导出本轮</button></article>)}
-   </section>
+   </section>}
   </main>
  </div>;
 }
