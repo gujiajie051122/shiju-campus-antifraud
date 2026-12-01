@@ -1,0 +1,171 @@
+.job-lobby-page {
+  --scenario-gutter: clamp(24px, 5.8vw, 108px);
+  --scenario-nav-height: 76px;
+  --scenario-rail-height: 62px;
+  --scenario-base: #0b161e;
+  --scenario-text: #f4f5f3;
+  --scenario-muted: #c5ced2;
+  --scenario-accent: #edb370;
+  --scenario-line: #ffffff26;
+  background: var(--scenario-base);
+  color: var(--scenario-text);
+}
+.job-lobby-page > .site-nav {
+  height: var(--scenario-nav-height);
+  min-height: var(--scenario-nav-height);
+  padding-inline: var(--scenario-gutter);
+  border-bottom: 1px solid #ffffff13;
+  background: #0c1720;
+}
+.job-lobby-page > .site-nav .site-tagline { display: none; }
+.job-lobby-page > .site-nav nav a { font-size: .98rem; }
+.job-lobby-page > .site-nav nav a[aria-current=page] { border-color: var(--scenario-accent); }
+.job-lobby-page .job-lobby { max-width: none; padding: 0; }
+.job-lobby-page .job-lobby > p { margin: 0; padding: 10px var(--scenario-gutter); background: #141f29; }
+.job-lobby-page .scenario-lobby { max-width: none; }
+.job-lobby-page :is(button,a,[tabindex]):focus-visible { outline: 2px solid var(--scenario-accent); outline-offset: 4px; }
+
+.scenario-carousel-controls {
+  display: flex;
+  align-items: center;
+  gap: clamp(14px, 2.25vw, 32px);
+  min-height: var(--scenario-rail-height);
+  padding-inline: var(--scenario-gutter);
+  border-bottom: 1px solid var(--scenario-line);
+  background: #0d1922;
+}
+.scenario-carousel-controls > span { padding-right: clamp(13px, 2.1vw, 32px); border-right: 1px solid #ffffff50; color: #acb7be; font-size: .92rem; line-height: 1.12; }
+.scenario-carousel-options, .scenario-mode-options { display: flex; align-items: center; gap: clamp(23px, 3.35vw, 55px); }
+.job-lobby-page :is(.scenario-carousel-options,.scenario-mode-options) button {
+  position: relative;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--scenario-muted);
+  font-size: 1rem;
+  white-space: nowrap;
+}
+.job-lobby-page :is(.scenario-carousel-options,.scenario-mode-options) button:hover, .job-lobby-page :is(.scenario-carousel-options,.scenario-mode-options) button[aria-pressed=true] { color: #fff; }
+.job-lobby-page :is(.scenario-carousel-options,.scenario-mode-options) button[aria-pressed=true]::after {
+  position: absolute;
+  inset: auto 0 2px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--scenario-accent);
+  content: "";
+}
+.scenario-carousel-viewport { overflow: hidden; touch-action: pan-y pinch-zoom; }
+.job-lobby-page .scenario-carousel-viewport:focus-visible { outline-offset: -3px; }
+.scenario-carousel-track { display: flex; }
+.scenario-carousel-slide { display: flex; flex: 0 0 100%; min-width: 0; }
+
+.scenario-entry {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+  padding: clamp(60px,7.7vw,126px) var(--scenario-gutter) clamp(55px,4.4vw,76px);
+  background: var(--scenario-base);
+  overflow: hidden;
+}
+.scenario-entry-photo { position: absolute; inset: 0; z-index: -2; width: 100%; height: 100%; object-fit: cover; object-position: center 22%; user-select: none; }
+.scenario-entry-trade .scenario-entry-photo { object-position: center 34%; }
+.scenario-entry::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(0deg, #0b161e 0%, #0b161e00 25%), linear-gradient(90deg, #07141cc2 0%, #07141c80 35%, #07141c05 70%);
+  pointer-events: none;
+}
+.scenario-entry-copy { max-width: min(49%, 560px); }
+.scenario-entry h1 { margin: 0; color: var(--scenario-text); font-size: clamp(2rem,3.8vw,3.6rem); font-weight: 760; line-height: 1.22; }
+.scenario-entry-copy > p { max-width: 29em; margin: 13px 0 0; color: #e4eaec; font-size: clamp(1rem,1.35vw,1.17rem); line-height: 1.68; text-wrap: pretty; }
+.scenario-entry-trade .scenario-entry-copy { width: 100%; }
+.scenario-entry-trade .scenario-entry-copy > p { min-block-size: 2lh; }
+.scenario-steps {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  width: min(100%, 490px);
+  max-width: 100%;
+  gap: 11px clamp(12px,1.55vw,26px);
+  margin: 32px 0 20px;
+  padding: 25px 0;
+  border-block: 1px solid #ffffff36;
+  list-style: none;
+  color: #e6ecee;
+}
+.scenario-steps li { display: flex; align-items: center; gap: 8px; font-size: clamp(.87rem,1.21vw,1.05rem); white-space: nowrap; }
+.scenario-step-arrow { margin-right: 4px; color: #aebdc5; }
+.scenario-mode-options { gap: 36px; }
+.job-lobby-page .scenario-mode-options button { min-height: 48px; font-size: 1.04rem; }
+.scenario-entry-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; margin-top: 24px; }
+.scenario-entry .scenario-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  min-width: clamp(142px,13.2vw,187px);
+  min-height: 49px;
+  padding: 8px 15px;
+  border: 1px solid #f2e5d0;
+  border-radius: 5px;
+  background: #f2eadc;
+  color: #14212a;
+  font-size: .98rem;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.scenario-entry .scenario-cta:hover { background: #fff2dc; }
+.scenario-entry-actions .job-resume { gap: 6px; margin: 0; min-height: 38px; padding: 5px 0; border: 0; background: transparent; color: #e4e8e9; font-size: .82rem; }
+.scenario-entry-actions .job-resume:hover { text-decoration: underline; }
+.scenario-entry-caption { position: absolute; right: var(--scenario-gutter); bottom: 23px; color: #d8dddd; font-size: .77rem; text-shadow: 0 1px 6px #000; }
+
+.scenario-resources { padding: 34px var(--scenario-gutter) 50px; border-top: 1px solid #e3e7eb; background: #fff; color: #23313c; }
+.scenario-resources .catalog-section-title, .scenario-resources .scenario-related { max-width: 1480px; margin-inline: auto; }
+.scenario-resources .catalog-section-title { margin-top: 0; }
+.scenario-resources .catalog-section-title h2, .scenario-resources .scenario-related h3 { color: #23313c; }
+.scenario-resources .scenario-related p, .scenario-resources .scenario-related small { color: #4d5d69; }
+.job-lobby-page .scenario-resources a:focus-visible { outline-color: #49637a; }
+.scenario-resources .scenario-related > a > div { border-radius: 5px; }
+
+@media(max-width:1000px) and (min-width:741px){
+  .scenario-entry-copy { max-width: min(59%,490px); }
+  .scenario-entry::after { background: linear-gradient(0deg,#0b161e,#0b161e00 25%), linear-gradient(90deg,#07141ce0 0%,#07141ca8 38%,#07141c05 79%); }
+}
+@media(max-width:740px){
+  .job-lobby-page { --scenario-gutter: clamp(16px,4.7vw,34px); --scenario-nav-height: 76px; --scenario-rail-height: 47px; }
+  .scenario-carousel-controls > span { font-size: .83rem; }
+  .scenario-carousel-options { gap: 23px; }
+  .job-lobby-page :is(.scenario-carousel-options,.scenario-mode-options) button { min-height: 44px; font-size: .93rem; }
+  .scenario-entry { align-items: flex-start; padding-top: clamp(168px,47vw,275px); padding-bottom: 48px; }
+  .scenario-entry-photo { height: clamp(292px,82vw,440px); object-position: right 50%; }
+  .scenario-entry-trade .scenario-entry-photo { object-position: right 56%; }
+  .scenario-entry::after { background: linear-gradient(180deg,#0b161e12 0,#0b161e12 65px,#0b161e73 135px,#0b161e 305px); }
+  .scenario-entry-copy { max-width: 100%; }
+  .scenario-entry h1 { font-size: clamp(1.83rem,7.3vw,2.7rem); }
+  .scenario-entry-copy > p { margin-top: 8px; font-size: .94rem; }
+  .scenario-entry-copy > p br { display: none; }
+  .scenario-steps { justify-content: flex-start; width: fit-content; gap: 8px 11px; margin: 15px 0 6px; padding: 12px 0; }
+  .scenario-steps li { gap: 5px; font-size: .82rem; }
+  .scenario-step-icon { width: 16px; height: 16px; }
+  .scenario-step-arrow { width: 10px; margin: 0; }
+  .scenario-entry-actions { margin-top: 10px; }
+  .scenario-entry-caption { bottom: 15px; }
+}
+@media(max-width:640px){
+  .job-lobby-page { --scenario-nav-height: 114px; }
+  .job-lobby-page > .site-nav { height: auto; }
+  .job-lobby-page > .site-nav nav a { font-size: .75rem; }
+}
+@media(max-width:370px){
+  .scenario-steps { column-gap: 7px; }
+  .scenario-steps li { font-size: .76rem; }
+  .scenario-step-icon { width: 14px; height: 14px; }
+}

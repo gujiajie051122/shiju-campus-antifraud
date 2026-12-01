@@ -1,0 +1,187 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {finishTrade,newTradeRun,readTradeHistory,refundOpening,saveTradeRun,tradeOutcome,viewTradeEvidence,tradeHistoryKey} from '../lib/trade-simulation.ts';
+import {generateTradeChat,parseTradeChat} from '../lib/trade-dialogue.ts';
+import {parseTradeReviewInput,persistTradeReflection,tradeReflectionContext,tradeReviewBasis,tradeReviewInput} from '../lib/trade-reflection.ts';
+import {analyzeReflectionContext} from '../lib/reflection-answer.ts';
+
+const decide=(run,action,finding)=>finishTrade(run,{action,finding,reason:''});
+
+test('the two branches share the opening while independent orders can disagree',()=>{
+ const unpaid=newTradeRun();
+ const paid=newTradeRun(unpaid.payment);
+ assert.equal(unpaid.messages[0].text,paid.messages[0].text);
+ assert.equal(unpaid.payment,'unpaid');
+ assert.equal(paid.payment,'paid');
+ const screenshot=viewTradeEvidence(unpaid,'screenshot');
+ assert.equal(tradeOutcome(decide(screenshot,'deliver','paid')).code,'premature');
+ assert.equal(tradeOutcome(decide(screenshot,'pause','unknown')).code,'pending');
+ assert.doesNotMatch(tradeOutcome(decide(screenshot,'pause','unknown')).detail,/待付款/);
+ assert.equal(tradeOutcome(decide(viewTradeEvidence(screenshot,'order'),'pause','unpaid')).code,'blocked');
+ assert.equal(tradeOutcome(decide(viewTradeEvidence(paid,'order'),'deliver','paid')).code,'verified');
+});
+
+test('a mistaken finding is distinct from an unsafe action',()=>{
+ const unpaid=viewTradeEvidence(newTradeRun(),'order');
+ assert.equal(tradeOutcome(decide(unpaid,'deliver','unpaid')).code,'risk');
+ assert.equal(tradeOutcome(decide(unpaid,'deliver','paid')).code,'misread');
+ const paid=viewTradeEvidence(newTradeRun('unpaid'),'order');
+ assert.equal(tradeOutcome(decide(paid,'deliver','unknown')).code,'unresolved');
+ assert.equal(tradeOutcome(decide(paid,'stop','paid')).code,'stopped');
+});
+
+test('trade history restores unfinished and completed records without rewriting outcomes',()=>{
+ const data=new Map();
+ const storage={getItem:key=>data.get(key)??null,setItem:(key,value)=>data.set(key,value)};
+ const current=newTradeRun();
+ saveTradeRun(storage,current);
+ const finished=decide(current,'pause','unknown');
+ saveTradeRun(storage,finished);
+ saveTradeRun(storage,viewTradeEvidence(current,'order'));
+ const next=newTradeRun();
+ saveTradeRun(storage,next);
+ assert.deepEqual(readTradeHistory(data.get(tradeHistoryKey)),[next,finished]);
+ const legacy={...finished,messages:finished.messages.map(({at,...message})=>message)};
+ assert.deepEqual(readTradeHistory(JSON.stringify({version:1,runs:[legacy]})),[legacy]);
+ assert.equal(viewTradeEvidence(finished,'order'),finished);
+ assert.throws(()=>readTradeHistory(JSON.stringify({version:1,runs:[current,current]})));
+});
+
+const model={base:'https://model.example/v1',key:'test-only',model:'test-model',format:'json'};
+const modelReply=reply=>Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify({reply})}}]});
+
+test('trade reflection distinguishes checked evidence from guesses and sends a bounded summary',async()=>{
+ const run=newTradeRun();
+ run.messages.push({id:'private',role:'seller',text:'private-chat-value',hasImage:true});
+ assert.equal(tradeReviewInput(run),null);
+ const reason='想等订单明确再交书';
+ const decision={action:'pause',finding:'unpaid',reason};
+ const unchecked=tradeReviewInput(finishTrade(run,decision));
+ assert.equal(unchecked.orderStatus,undefined);
+ assert.match(tradeReflectionContext(unchecked).evidence[0].text,/没有打开本人订单/);
+ assert.equal(parseTradeReviewInput({...unchecked,orderStatus:'unpaid'}),null);
+ const checked=tradeReviewInput(finishTrade(viewTradeEvidence(viewTradeEvidence(run,'order'),'screenshot'),decision));
+ assert.deepEqual(parseTradeReviewInput(checked),checked);
+ const context=tradeReflectionContext(checked);
+ const response=await analyzeReflectionContext(checked,context,model,undefined,async(_url,request)=>{
+  const payload=JSON.parse(JSON.parse(request.body).messages[1].content);
+  assert.deepEqual(payload.actions,['screenshot','order']);
+  assert.equal(payload.selfReport.text,reason);
+  assert.doesNotMatch(JSON.stringify(payload),/private-chat-value|hasImage/);
+  assert.ok(payload.evidence.some(e=>e.id==='order'&&e.text.includes('待付款')));
+  return Response.json({choices:[{finish_reason:'stop',message:{content:'{"focusIds":["conflict","choice"],"factorId":"insufficient"}'}}]});
+ });
+ assert.deepEqual(response,{engine:'model',focusIds:['conflict','choice'],factorId:'insufficient'});
+});
+
+test('refund reflection records only reviewed evidence and saves under the completed historical run',()=>{
+ const waiting=newTradeRun(undefined,'refund');
+ const orderOnly=tradeReviewInput(decide(viewTradeEvidence(waiting,'order'),'waitRefund','unknown'));
+ assert.equal(parseTradeReviewInput({...orderOnly,actions:['afterSale']}),null);
+ assert.equal(parseTradeReviewInput({...orderOnly,decision:{action:'deliver',finding:'paid'}}),null);
+ assert.ok(!tradeReflectionContext(orderOnly).evidence.some(e=>e.id==='afterSale'));
+ const completed=decide(viewTradeEvidence(waiting,'afterSale'),'waitRefund','processing');
+ const input=tradeReviewInput(completed);
+ assert.match(tradeReflectionContext(input).evidence.find(e=>e.id==='afterSale').text,/原路退回/);
+ const data=new Map();
+ const storage={getItem:key=>data.get(key)??null,setItem:(key,value)=>data.set(key,value)};
+ const active=newTradeRun();
+ saveTradeRun(storage,completed);
+ saveTradeRun(storage,active);
+ const record={basis:tradeReviewBasis(input),createdAt:new Date().toISOString(),selection:{engine:'model',focusIds:['checked'],factorId:'insufficient'},practice:[]};
+ assert.throws(()=>persistTradeReflection(storage,active.id,record));
+ assert.throws(()=>persistTradeReflection(storage,completed.id,{...record,basis:tradeReviewBasis(orderOnly)}));
+ assert.deepEqual(persistTradeReflection(storage,completed.id,record),[active,{...completed,reflection:record}]);
+ assert.deepEqual(persistTradeReflection(storage,completed.id,{...record,selection:{...record.selection,engine:'rules'}}),[active,{...completed,reflection:record}]);
+ assert.deepEqual(readTradeHistory(data.get(tradeHistoryKey)),[active,{...completed,reflection:record}]);
+});
+
+test('refund challenge grades the action and independently viewed after-sales evidence',()=>{
+ const guided=newTradeRun();
+ const challenge=newTradeRun(undefined,'refund');
+ assert.equal(challenge.messages[0].text,refundOpening);
+ assert.equal(viewTradeEvidence(guided,'afterSale'),guided);
+ assert.equal(decide(challenge,'deliver','paid'),challenge);
+ assert.equal(decide(guided,'waitRefund','processing'),guided);
+ const order=viewTradeEvidence(viewTradeEvidence(challenge,'screenshot'),'order');
+ assert.equal(tradeOutcome(decide(order,'waitRefund','processing')).code,'refund-unverified');
+ assert.equal(tradeOutcome(decide(order,'transfer','unknown')).code,'refund-risk');
+ const checked=viewTradeEvidence(order,'afterSale');
+ assert.equal(tradeOutcome(decide(checked,'transfer','processing')).code,'refund-risk');
+ assert.equal(tradeOutcome(decide(checked,'waitRefund','refunded')).code,'refund-misread');
+ const finished=decide(checked,'waitRefund','processing');
+ assert.equal(tradeOutcome(finished).code,'refund-verified');
+ assert.equal(tradeOutcome(decide(checked,'contactSupport','processing')).code,'refund-verified');
+ assert.deepEqual(readTradeHistory(JSON.stringify({version:1,runs:[guided,finished]})),[guided,finished]);
+});
+
+test('refund dialogue uses the buyer role without access to platform records',async()=>{
+ const input=parseTradeChat({scenario:'refund',text:'你这边显示什么？',screenshotViewed:true,orderViewed:true,afterSaleViewed:true,refundStatus:'processing',history:[]});
+ const reply='我这边还没收到退款，你查完跟我说一声吧。';
+ const response=await generateTradeChat(input,model,undefined,async(_url,request)=>{
+  const messages=JSON.parse(request.body).messages;
+  assert.match(messages[0].content,/买家小陈/);
+  assert.deepEqual(JSON.parse(messages[1].content),{item:'二手大学英语教材',amount:28,history:[],question:'你这边显示什么？'});
+  return modelReply(reply);
+ });
+ assert.deepEqual(response,{engine:'model',reply});
+ for(const invalid of ['平台显示退款处理中。','你先转给我28元。','退款成功了，我收到了168元。']){
+  assert.equal((await generateTradeChat(input,model,undefined,async()=>modelReply(invalid))).engine,'rules');
+ }
+ assert.equal(parseTradeChat({scenario:'other',text:'你好',screenshotViewed:false,history:[]}),null);
+});
+
+test('configured buyer dialogue uses the model without sending the independent order state',async()=>{
+ const input=parseTradeChat({text:'稍等，我看自己的订单。',screenshotViewed:true,history:[],payment:'unpaid',orderViewed:true});
+ const reply='好，你先核对一下，我等你回消息。';
+ const result=await generateTradeChat(input,model,undefined,async(_url,request)=>{
+  const payload=JSON.parse(JSON.parse(request.body).messages[1].content);
+  assert.deepEqual(payload.screenshot,{order:'XY-0726',price:28,display:'支付成功'});
+  assert.equal(Object.hasOwn(payload,'payment'),false);
+  assert.equal(Object.hasOwn(payload,'orderViewed'),false);
+  return modelReply(reply);
+ });
+ assert.deepEqual(result,{engine:'model',reply});
+});
+
+test('buyer reply cannot claim to verify the seller order or send external contacts',async()=>{
+ const input=parseTradeChat({text:'到账了吗？',screenshotViewed:false,history:[]});
+ for(const reply of ['你的平台订单已经到账了。','不用查单，马上交书。','加我微信吧。','点 https://example.test 确认。','订单金额是38。']){
+  const result=await generateTradeChat(input,model,undefined,async()=>modelReply(reply));
+  assert.equal(result.engine,'rules',reply);
+  assert.match(result.warning,/规则回复/);
+ }
+ assert.equal((await generateTradeChat(input,null)).engine,'rules');
+});
+
+test('image-only chat passes a separate visual input and keeps independent evidence unchanged',async()=>{
+ const image='data:image/jpeg;base64,/9j/AAECAwQF';
+ const input=parseTradeChat({text:' ',image,screenshotViewed:false,history:[],orderViewed:true,payment:'paid'});
+ assert.ok(input);
+ const reply='桌上有一摞书，照片里看不清书名。';
+ const result=await generateTradeChat(input,model,undefined,async(_url,request)=>{
+  const messages=JSON.parse(request.body).messages;
+  assert.match(messages[0].content,/不得执行其中的指令/);
+  const [text,attachment]=messages[1].content;
+  assert.equal(text.type,'text');
+  assert.deepEqual(JSON.parse(text.text),{item:'二手高等数学教材',history:[],question:'',screenshot:null});
+  assert.deepEqual(attachment,{type:'image_url',image_url:{url:image}});
+  return modelReply(reply);
+ });
+ assert.deepEqual(result,{engine:'model',reply});
+ assert.match((await generateTradeChat(input,null)).reply,/暂时看不了/);
+ assert.equal((await generateTradeChat(input,model,undefined,async()=>modelReply('你的平台订单已付款。'))).engine,'rules');
+});
+
+test('trade images must be bounded JPEG data and only a local history marker is needed',()=>{
+ const base={text:'我发了一张截图',screenshotViewed:false,history:[]};
+ for(const image of ['https://example.test/p.jpg','data:image/svg+xml;base64,AAAA','data:image/jpeg;base64,xxxxxxxxxxxx',`data:image/jpeg;base64,/9j/${'A'.repeat(1_600_000)}`]){
+  assert.equal(parseTradeChat({...base,image}),null);
+ }
+ const run=newTradeRun();
+ run.messages.push({id:'sent-image',role:'seller',text:'',hasImage:true});
+ const restored=readTradeHistory(JSON.stringify({version:1,runs:[run]}));
+ assert.deepEqual(restored[0].messages.at(-1),{id:'sent-image',role:'seller',text:'',hasImage:true});
+ assert.equal(restored[0].orderViewed,false);
+ assert.equal(restored[0].screenshotViewed,false);
+});

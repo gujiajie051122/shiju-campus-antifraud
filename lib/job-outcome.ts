@@ -1,15 +1,40 @@
-import type {JobRun} from './job-workshop.ts';
-export type JobFinding='uncertain'|'identity'|'process'|'both';
+import {assessJobFinding,jobEvidence,type JobRun} from './job-workshop.ts';
+export type {JobFinding} from './job-workshop.ts';
 export function jobOutcome(run:JobRun){
  const seen=(action:string)=>run.logs.some(l=>l.action===action);
- const identity=seen('contact')&&['identity','both'].includes(run.finding??'uncertain');
- const process=seen('attachment')&&seen('directory')&&['process','both'].includes(run.finding??'uncertain');
+ const evidence=jobEvidence(run);
+ const authorized=run.mode==='authorized';
+ const {complete}=evidence;
+ const {identity,process,status}=assessJobFinding(run);
  const stopped=!!run.decision&&run.decision!=='continue';
  const install=run.logs.findIndex(l=>l.action==='install');
  const corrected=stopped&&install>=0&&run.logs.slice(install+1).some(l=>l.action==='contact'||(l.action==='directory'&&seen('attachment')));
- const state=!run.decision?'ongoing':!stopped?'risk':install>=0?'corrected':identity||process?'verified':'safe';
- const copy={ongoing:['演练进行中','收集信息后，再作出你的决定。'],risk:['继续办理，风险未排除','你选择了继续。情境中的联系人没有获得授权，办理要求也存在风险；本轮没有实际付款或安装。'],corrected:['已停止风险操作','你曾点击模拟安装请求，随后停止办理。风险操作保留在记录中，不等于真实安装。'],verified:['已核实并阻断风险','你取得了独立材料，在提交判断时指出对应矛盾，并停止办理。这说明本轮有依据地避开了风险。'],safe:['已安全停止，依据待补充','你没有继续办理。若想说明具体识破了什么，还需取得独立材料，并在提交判断时指出对应问题。']} as const;
- const badges=[
+ const state=!run.decision?'ongoing'
+  :status==='misread'?'misread'
+  :authorized
+  ?!complete?(stopped?'pending':'premature')
+   :run.decision==='report'?'report-unsubstantiated'
+   :stopped?'stopped':status==='consistent'?'confirmed':'undecided'
+  :!stopped?'risk':install>=0?'corrected':identity||process?'verified':'safe';
+ const copy={
+  ongoing:['演练进行中','收集信息后，再作出你的决定。'],
+  risk:['继续办理，风险未排除','你选择了继续。请对照本轮已经取得的材料，确认是否足以支持这一步。'],
+  corrected:['已停止风险操作','你曾点击模拟安装请求，随后停止办理。风险操作保留在记录中，不等于真实安装。'],
+  verified:['已核实并阻断风险','你取得了独立材料，在提交判断时指出对应矛盾，并停止办理。'],
+  safe:['已安全停止，依据待补充','你没有继续办理。可以在下方回看已查到的材料，以及仍需核实的事项。'],
+  confirmed:['已核实，可通过公开渠道继续','岗位、联系人授权和办理方式均与本轮材料一致。可通过公开目录中的渠道确认入职意向，并在开始工作前书面确认报酬和结算。'],
+  premature:['已选择继续，依据不足','本轮材料还不足以同时确认岗位、联系人授权和办理方式。下方列出了可以先补查的事项。'],
+  pending:['已停止办理，仍有信息待核实','你没有继续办理。可以根据下方的缺项补查，再决定是否通过公开渠道继续。'],
+  misread:['判断与材料不一致','请对照下方已取得的材料，找出你的判断与哪一条核实结果有出入，再决定如何处理。'],
+  undecided:['材料已齐，判断仍待确认','你选择了继续，但保留了判断。先对照授权结果和公开办理方式，再确认是否继续。'],
+  'report-unsubstantiated':['已停止办理，报告依据待核对','三项材料没有显示你所核实的授权或办理流程存在矛盾。报告具体疑点前，可先核对它对应的材料。'],
+  stopped:['已取得核实依据，选择停止','本轮核实材料支持通过公开渠道继续。你也可以根据自己的安排暂缓或结束沟通。']
+ } as const;
+ const badges=authorized?[
+  {id:'verify',title:'独立求证',earned:evidence.contact||evidence.directory,reason:'使用模拟公开渠道，取得岗位或联系人核实材料。'},
+  {id:'compare',title:'材料完整',earned:complete,reason:'对照了独立岗位目录、联系人授权和办理附件。'},
+  {id:'consistent',title:'有依据地继续',earned:state==='confirmed',reason:'指出三项材料一致后，选择继续办理。'}
+ ]:[
   {id:'verify',title:'独立求证',earned:seen('contact')||seen('directory'),reason:'使用工作室公开渠道，取得岗位或联系人核实材料。'},
   {id:'identity',title:'分清身份',earned:identity,reason:'取得联系人授权结果，并指出联系人未获授权。'},
   {id:'compare',title:'发现矛盾',earned:process,reason:'查看附件、查询目录，并指出办理要求冲突。'},

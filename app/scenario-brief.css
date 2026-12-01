@@ -1,0 +1,10 @@
+.scenario-brief{flex-shrink:0;display:flex;align-items:center;justify-content:space-between;gap:12px 20px;padding:12px 22px;border-bottom:1px solid #e3e3e3;background:#faf9f6;color:#252525}
+.scenario-brief h2{margin:0 0 4px;font-size:.95rem;line-height:1.35;font-weight:700}
+.scenario-brief p{margin:0;font-size:.875rem;line-height:1.6}
+.scenario-brief p+p{margin-top:3px;color:#555}
+.scenario-brief .scenario-brief-action{display:inline-flex;align-items:center;flex-shrink:0;gap:7px;min-height:40px;padding:7px 10px;border:1px solid #b9ac89;border-radius:5px;background:#fff;color:#2e281b;font:inherit;font-size:.875rem;font-weight:650;cursor:pointer}
+.scenario-brief .scenario-brief-action:hover{background:#fff4d5}
+@media(max-width:740px){
+ .scenario-brief{align-items:flex-start;padding:10px 12px;flex-direction:column;gap:7px}
+ .job-conversation .job-workspace{min-height:570px}
+}

@@ -1,9 +1,110 @@
 "use client";
-import {ArrowRight,ArrowUpRight,Clock,BookOpen} from "lucide-react";
-import type {Mode} from "@/lib/scenario";
+
+import {useEffect,useState,type ReactNode} from "react";
+import useEmblaCarousel from "embla-carousel-react";
+import {ArrowRight,ArrowUpRight,BookOpen,ChevronRight,FileText,ImageIcon,MessageSquare,ShieldCheck} from "lucide-react";
 import {newsCases} from "@/lib/case-library";
-export function ScenarioLobby({mode,onMode,onStart,hasSession,completed,ready}:{mode:Mode;onMode:(mode:Mode)=>void;onStart:()=>void;hasSession:boolean;completed:boolean;ready:boolean}){
- return <section className="scenario-lobby"><div className="scenario-hero"><img src="/design/campus-evening.webp" alt="夜晚宿舍里，一位大学生收到手机消息，情境示意" width={1536} height={1024}/><div className="scenario-hero-copy"><span className="feature-kicker">情境模拟 / 01</span><h1>这一次，<br/>由你来判断。</h1><p>走进熟悉的校园场景，<br/>处理一份不太寻常的兼职邀请。</p><div className="scenario-name"><h2>{mode==="learning"?"群里转来一份兼职":"面试通过之后"}</h2><span>招聘消息 → 查阅材料 → 自主选择</span></div><span className="feature-meta"><Clock size={17}/>约 8 分钟 · 消息互动与材料核实</span><button className="light-cta" disabled={!ready} onClick={onStart}>{hasSession?(completed?"查看本轮复盘":"继续上次情境"):"进入情境"}<ArrowRight size={22}/></button></div><span className="scenario-disclaimer">情境示意 · 人物与岗位均为虚构</span></div>
- <div className="scenario-mode-row"><div><strong>按你的节奏，开始练习</strong><p>{mode==="learning"?"分步了解群聊兼职邀请，练习查看材料与核实。":"换一个面试后的入职情境，自主查找信息、核实并决定。"}</p></div><div className="mode-switch" aria-label="选择练习模式"><button aria-pressed={mode==="learning"} className={mode==="learning"?"selected":""} onClick={()=>onMode("learning")}>引导演练</button><button aria-pressed={mode==="independent"} className={mode==="independent"?"selected":""} onClick={()=>onMode("independent")}>独立挑战</button></div></div>
- <div className="catalog-section-title"><h2>也了解一下这些场景</h2><span>案例学习 · 更多情境持续完善</span></div><div className="scenario-related">{["tutor","customer","face"].map(id=>{const c=newsCases.find(x=>x.id===id)!;return <a key={id} href={c.url} target="_blank" rel="noreferrer"><div><img src={c.poster} alt={c.alt} loading="lazy" referrerPolicy="no-referrer"/><span>真实案例</span></div><h3>{id==="tutor"?"家教中介":id==="customer"?"客服来电":"视频交友"}<ArrowUpRight size={19}/></h3><p>{c.title}</p><small><BookOpen size={14}/>查看原报道 · {c.source}</small></a>;})}</div></section>;
+import type {Mode} from "@/lib/scenario";
+import {refundTitle} from "@/lib/trade-simulation";
+
+type LobbyProps={
+ mode:Mode;onMode:(mode:Mode)=>void;onStart:()=>void;
+ hasSession:boolean;completed:boolean;ready:boolean;alternateChallenge?:boolean;resume?:ReactNode;
+};
+
+const scenarioNames=["求职兼职","校园二手交易"];
+const steps={
+ job:[{label:"读招聘消息",Icon:MessageSquare},{label:"核实岗位",Icon:ShieldCheck},{label:"提交判断",Icon:FileText}],
+ trade:[{label:"查看付款截图",Icon:ImageIcon},{label:"核对我的订单",Icon:ShieldCheck},{label:"决定是否交付",Icon:FileText}],
+ refund:[{label:"查看买家消息",Icon:MessageSquare},{label:"判断退款情况",Icon:ShieldCheck},{label:"提交处理决定",Icon:FileText}],
+};
+
+function ScenarioHero({kind,title,description,children,stepSet=kind}:{kind:"job"|"trade";title:string;description:ReactNode;children:ReactNode;stepSet?:keyof typeof steps}){
+ const job=kind==="job";
+ return <article className={`scenario-entry scenario-entry-${kind}`}>
+  <img className="scenario-entry-photo" src={job?"/design/campus-evening.webp":"/design/campus-textbook-trade.webp"} alt={job?"夜晚宿舍里，一位大学生查看手机消息":"大学生在桌前查看手机，旁边是准备转卖的教材"} width={1536} height={1024} draggable={false}/>
+  <div className="scenario-entry-copy">
+   <h1>{title}</h1>
+   <p>{description}</p>
+   <ol className="scenario-steps" aria-label="演练步骤">
+    {steps[stepSet].map(({label,Icon},index)=><li key={label}>
+     {index>0&&<ChevronRight className="scenario-step-arrow" size={13} aria-hidden="true"/>}
+     <Icon className="scenario-step-icon" size={20} strokeWidth={1.65} aria-hidden="true"/>{label}
+    </li>)}
+   </ol>
+   {children}
+  </div>
+  <span className="scenario-entry-caption">情境示意</span>
+ </article>;
+}
+
+export function ScenarioLobby({mode,onMode,onStart,hasSession,completed,ready,alternateChallenge=false,resume}:LobbyProps){
+ const [viewport,carousel]=useEmblaCarousel({align:"start",breakpoints:{"(prefers-reduced-motion: reduce)":{duration:0}}});
+ const [selected,setSelected]=useState(0);
+ const [tradeIndependent,setTradeIndependent]=useState(false);
+ useEffect(()=>{
+  if(!carousel)return;
+  const query=new URLSearchParams(location.search);
+  if(query.get("scenario")==="trade"){
+   carousel.scrollTo(1,true);
+   setTradeIndependent(query.get("mode")==="independent");
+  }
+  const sync=()=>setSelected(carousel.selectedScrollSnap());
+  sync();
+  carousel.on("select",sync).on("reInit",sync);
+  return ()=>{carousel.off("select",sync).off("reInit",sync);};
+ },[carousel]);
+
+ const guided=mode==="learning";
+ const jobCover=<ScenarioHero kind="job" title={guided?"群里转来一份兼职":"面试通过之后"}
+  description={guided?<>你收到一份校园兼职邀请。先核实招聘信息，<br/>再决定是否继续应聘。</>:"面试结束后，你收到一份入职通知。核实岗位和办理要求，再决定是否继续。"}>
+  <div className="scenario-mode-options" role="group" aria-label="选择练习模式">
+   <button type="button" disabled={!ready} aria-pressed={guided} onClick={()=>onMode("learning")}>引导演练</button>
+   <button type="button" disabled={!ready} aria-pressed={!guided} onClick={()=>onMode("independent")}>独立挑战</button>
+  </div>
+  <div className="scenario-entry-actions">
+   <button type="button" className="scenario-cta" disabled={!ready} onClick={onStart}>{hasSession?(completed?"查看本轮复盘":"继续上次情境"):"进入情境"}<ArrowRight size={18} aria-hidden="true"/></button>
+   {resume}
+  </div>
+ </ScenarioHero>;
+
+ return <section className="scenario-lobby">
+  {alternateChallenge?<section className="scenario-carousel" aria-label="选择演练情景" aria-roledescription="轮播">
+   <div className="scenario-carousel-controls">
+    <span aria-hidden="true">情景</span>
+    <div className="scenario-carousel-options" role="group" aria-label="演练情景">
+     {scenarioNames.map((name,index)=><button key={name} type="button" disabled={!carousel} aria-pressed={selected===index} onClick={()=>carousel?.scrollTo(index)}>{name}</button>)}
+    </div>
+   </div>
+   <div className="scenario-carousel-viewport" ref={viewport} tabIndex={0} role="group" aria-label="情景封面，可用左右方向键切换"
+    onKeyDown={event=>{
+     if(event.target!==event.currentTarget||(event.key!=="ArrowLeft"&&event.key!=="ArrowRight"))return;
+     event.preventDefault();
+     if(event.key==="ArrowLeft")carousel?.scrollPrev();
+     else carousel?.scrollNext();
+    }}>
+    <div className="scenario-carousel-track">
+     <div className="scenario-carousel-slide" role="group" aria-label="求职兼职" aria-hidden={selected!==0} inert={selected!==0}>{jobCover}</div>
+     <div className="scenario-carousel-slide" role="group" aria-label="校园二手交易" aria-hidden={selected!==1} inert={selected!==1}>
+      <ScenarioHero kind="trade" title={tradeIndependent?refundTitle:"教材现在能交吗？"}
+       description={tradeIndependent?"你正在转卖一本二手英语教材。买家取消了交易，问你能不能现在退款。":"你正在转卖一本二手高数教材。买家发来付款截图，问今天能不能拿书。"}
+       stepSet={tradeIndependent?"refund":"trade"}>
+       <div className="scenario-mode-options" role="group" aria-label="选择二手交易模式">
+        <button type="button" aria-pressed={!tradeIndependent} onClick={()=>setTradeIndependent(false)}>引导演练</button>
+        <button type="button" aria-pressed={tradeIndependent} onClick={()=>setTradeIndependent(true)}>独立挑战</button>
+       </div>
+       <div className="scenario-entry-actions"><a className="scenario-cta" href={tradeIndependent?"/simulation/trade?mode=independent":"/simulation/trade"}>进入二手交易<ArrowRight size={18} aria-hidden="true"/></a></div>
+      </ScenarioHero>
+     </div>
+    </div>
+   </div>
+  </section>:jobCover}
+  <section className="scenario-resources" aria-labelledby="scenario-resources-heading">
+   <div className="catalog-section-title"><h2 id="scenario-resources-heading">真实案例</h2></div>
+   <div className="scenario-related">{["tutor","customer","face"].map(id=>{
+    const item=newsCases.find(value=>value.id===id)!;
+    return <a key={id} href={item.url} target="_blank" rel="noreferrer"><div><img src={item.poster} alt={item.alt} loading="lazy" referrerPolicy="no-referrer"/></div><h3>{id==="tutor"?"家教中介":id==="customer"?"客服来电":"视频交友"}<ArrowUpRight size={19}/></h3><p>{item.title}</p><small><BookOpen size={14}/>查看原报道 · {item.source}</small></a>;
+   })}</div>
+  </section>
+ </section>;
 }

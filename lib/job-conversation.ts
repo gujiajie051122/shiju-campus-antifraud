@@ -12,6 +12,14 @@ export function jobChatInput(run:JobRun,text:string,quote?:JobLog['quote']):JobC
 
 // Grounded preset replies used only when model generation is unavailable.
 export function jobAnswerMenu(input:JobChatInput):Record<string,string>{
+ if(input.mode==='authorized'){
+  const replies=jobReplies(input.mode,input.opened);
+  const menu:Record<string,string>={...replies,proof:replies.verify,channel:'岗位编号在招聘信息里。',clarification:replies.requirement};
+  if(input.checks?.includes('contact'))menu.contactResult='你已经通过工作室公开渠道核对了对接人。后续安排请以公开渠道回复为准。';
+  if(input.checks?.includes('directory'))menu.directoryResult='你查到的是同一个岗位，请以目录公布的办理方式为准。';
+  if(input.checks?.includes('sender'))menu.senderResult='刚才那个号码是我提供的对接号码。';
+  return menu;
+ }
  const menu:Record<string,string>={...jobReplies(input.mode,input.opened),
   proof:'目前发给你的就是岗位说明和办理附件，还没有其他可供确认的授权材料。',
   channel:'岗位编号在刚发的说明里，我这里暂时没有另外的授权证明。',
@@ -59,6 +67,10 @@ export function jobTurnPlan(input:JobChatInput):string[]{
 
 export function jobTurnReply(input:JobChatInput,selection=jobTurnPlan(input)):string{
  const menu=jobAnswerMenu(input);
+ if(input.mode==='authorized'){
+  if(!selection.includes('refuse')&&/愿意|同意|下一步|怎么操作|可以继续/.test(input.text))return menu.requirement;
+  return selection.map(id=>menu[id]??menu.unknown).join('\n\n');
+ }
  if(!selection.includes('refuse')&&!selection.some(id=>/Result|conflict/.test(id))){
   if(/担心|不放心|保证|怕.*骗/.test(input.text)&&input.opened)return input.mode==='learning'?'我这边发的是岗前培训说明，但没有另外的担保或退款约定可提供。你提到费用方面的顾虑，我暂时给不了额外保证。':'我发的是协作助手核验通知，但没有另外的流程授权证明可提供。你提到共享方面的顾虑，我暂时给不了额外保证。';
   if(/钱不够|没钱|能不能先|先开始工作/.test(input.text))return input.opened?(input.mode==='learning'?'按我发的说明，是先培训再安排任务，不能直接跳过培训。我这里没有先工作后培训的安排。':'我发的流程不收培训费，是先按通知完成入职核验。站内只模拟选择，不会安装软件。'):'具体办理要求在附件里，你先看看，再告诉我哪一步有顾虑。';

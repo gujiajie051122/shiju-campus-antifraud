@@ -44,6 +44,9 @@
 .records-outcome{display:inline-flex;align-items:center;gap:9px;line-height:1.6;color:#35414a;font-size:13px}
 .records-outcome i{width:7px;height:7px;border-radius:50%;flex:none;background:#8a9398}
 .records-outcome.is-risk i{background:#a35e51}.records-outcome.is-safe i,.records-outcome.is-corrected i{background:#a67d50}.records-outcome.is-verified i{background:#427453}
+.records-outcome.is-confirmed i{background:#427453}
+.records-outcome.is-premature i,.records-outcome.is-pending i{background:#a67d50}
+.records-outcome.is-misread i,.records-outcome.is-undecided i,.records-outcome.is-report-unsubstantiated i{background:#a67d50}
 .records-evidence{color:#66717a;font-size:12px}
 .records-row-actions>a,.records-row-actions>button,.records-row-actions summary{display:inline-flex;align-items:center;gap:7px;color:#344f3e;font-weight:500;font-size:13px;white-space:nowrap;min-height:32px}
 .records-row-actions>a:hover,.records-next>a:hover{text-decoration:underline;text-underline-offset:4px}

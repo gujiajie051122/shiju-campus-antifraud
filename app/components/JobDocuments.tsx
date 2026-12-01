@@ -1,12 +1,48 @@
 "use client";
 import {useState} from 'react';
-import {ArrowRight,Download,FileText,Minus,Plus} from 'lucide-react';
+import {ArrowLeft,ArrowRight,Building2,CalendarClock,Download,FileText,Minus,Plus,Wallet} from 'lucide-react';
 import documents from '@/lib/job-documents.json';
 import {jobStories,type JobMode} from '@/lib/job-workshop';
 
-export function JobPosting({mode,onClose}:{mode:JobMode;onClose:()=>void}){
+export function JobPosting({mode,avatar,onClose}:{mode:JobMode;avatar:string;onClose:()=>void}){
  const story=jobStories[mode];
- return <div className="job-posting-sheet"><span className="job-document-eyebrow">联系人提供的资料 · 教学模拟</span><h2>{story.role}</h2><p className="job-posting-org">{story.org}<span>{story.code}</span></p><p className="job-posting-lead">{mode==='learning'?'协助整理校园活动资料与文案。':'协助整理、归档校园活动资料。'}</p><dl className="job-posting-facts"><div className="wide"><dt>工作内容</dt><dd>{mode==='learning'?'整理公开活动资料，辅助撰写校园活动文案。':'协助归档活动资料，具体任务另行沟通。'}</dd></div><div><dt>每周时长</dt><dd>约6小时</dd></div><div><dt>工作时段</dt><dd>{mode==='learning'?'协商确定':'入职后确认'}</dd></div><div><dt>报酬单价</dt><dd>未说明</dd></div><div><dt>结算周期</dt><dd>未说明</dd></div></dl><footer><p>材料由当前联系人提供，需结合独立渠道核实。</p><button className="job-solid-button" onClick={onClose}>返回聊天<ArrowRight size={16}/></button></footer></div>;
+ const guided=mode==='learning';
+ return <div className="job-posting-sheet">
+  <header className="job-posting-toolbar">
+   <span><FileText size={18} aria-hidden="true"/>招聘信息</span>
+   <small>教学模拟</small>
+  </header>
+  <div className="job-posting-content">
+   <header className="job-posting-heading">
+    <h2>{story.role}</h2>
+    <div className="job-posting-identity">
+     <span className="job-posting-org"><Building2 size={17} aria-hidden="true"/>{story.org}</span>
+     <span className="job-posting-code">岗位编号 <strong>{story.code}</strong></span>
+    </div>
+   </header>
+   <section className="job-posting-description">
+    <h3>工作内容</h3>
+    <p>{guided?'整理公开活动资料，辅助撰写校园活动文案。':'协助归档活动资料，具体任务另行沟通。'}</p>
+   </section>
+   <div className="job-posting-terms">
+    <section>
+     <h3><CalendarClock size={17} aria-hidden="true"/>工作安排</h3>
+     <dl><div><dt>每周时长</dt><dd>约 6 小时</dd></div><div><dt>工作时段</dt><dd>{guided?'协商确定':'入职后确认'}</dd></div></dl>
+    </section>
+    <section>
+     <h3><Wallet size={17} aria-hidden="true"/>报酬与结算</h3>
+     <dl><div><dt>报酬单价</dt><dd><span>未说明</span></dd></div><div><dt>结算周期</dt><dd><span>未说明</span></dd></div></dl>
+    </section>
+   </div>
+  </div>
+  <footer className="job-posting-footer">
+   <div className="job-posting-sender">
+    <img src={avatar} width={34} height={34} alt=""/>
+    <div><strong>由 {story.name} 从会话发送</strong><small>岗位及发布方信息可在「核实信息」中查证</small></div>
+   </div>
+   <button type="button" onClick={onClose}><ArrowLeft size={16} aria-hidden="true"/>返回聊天</button>
+  </footer>
+ </div>;
 }
 
 export function JobDocumentReader({mode,onClose}:{mode:JobMode;onClose:()=>void}){

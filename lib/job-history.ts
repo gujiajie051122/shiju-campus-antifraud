@@ -1,6 +1,6 @@
 import {JOB_RUN_KEY,isJobRun,type JobRun} from './job-workshop.ts';
 import {isReflectionRecord,type ReflectionRecord} from './reflection-types.ts';
-import {jobReviewInput,jobReviewBasis,jobReflectionContext} from './job-reflection.ts';
+import {jobReviewInput,matchesJobReviewBasis,jobReflectionContext} from './job-reflection.ts';
 import {validateContextSelection} from './reflection-context.ts';
 export const JOB_HISTORY_KEY='shiju.job-history.v1';
 export type JobStorage=Pick<Storage,'getItem'|'setItem'>;
@@ -30,7 +30,7 @@ export function persistJobReflection(storage:JobStorage,id:string,reflection:Ref
  const run:JobRun|undefined=current?.id===id?current:runs.find(r=>r.id===id);
  if(!run?.decision)throw Error('completed run not found');
  const input=jobReviewInput(run);
- if(!isReflectionRecord(reflection)||reflection.basis!==jobReviewBasis(input)||!validateContextSelection(reflection.selection,jobReflectionContext(input)))throw Error('stale or invalid reflection');
+ if(!isReflectionRecord(reflection)||!matchesJobReviewBasis(input,reflection.basis)||!validateContextSelection(reflection.selection,jobReflectionContext(input)))throw Error('stale or invalid reflection');
  const updated={...run,reflection};
  storage.setItem(JOB_HISTORY_KEY,JSON.stringify({version:1,runs:jobHistoryWithCurrent(jobHistoryWithCurrent(runs,current),updated)}));
  if(current?.id===id)storage.setItem(JOB_RUN_KEY,JSON.stringify(updated));

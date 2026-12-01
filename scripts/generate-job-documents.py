@@ -5,6 +5,7 @@ Use local CJK fonts, or set SHIJU_SONG_FONT and SHIJU_HEI_FONT.
 """
 import json
 import os
+import sys
 from pathlib import Path
 from reportlab.pdfgen import canvas
 from reportlab.pdfbase import pdfmetrics
@@ -25,7 +26,8 @@ out.mkdir(parents=True, exist_ok=True)
 preview.mkdir(parents=True, exist_ok=True)
 style = ParagraphStyle('body', fontName='Song', fontSize=11.5, leading=22, firstLineIndent=23, wordWrap='CJK', textColor='#252b26')
 width, height = A4
-for mode, doc in data.items():
+for mode in sys.argv[1:] or list(data):
+    doc = data[mode]
     path = out / ('job-' + mode + '.pdf')
     pdf = canvas.Canvas(str(path), pagesize=A4, pageCompression=1)
     pdf.setTitle(doc['file'])
