@@ -144,6 +144,35 @@ test('configured buyer dialogue uses the model without sending the independent o
  assert.deepEqual(result,{engine:'model',reply});
 });
 
+test('a disputed payment leads to a pickup decision, and a refusal ends the request',async()=>{
+ const history=[{role:'buyer',text:newTradeRun().messages[0].text}];
+ const text='我这边没显示你付款';
+ const input=parseTradeChat({text,screenshotViewed:true,history});
+ const request='我16点半会经过图书馆，可以先把书拿走吗？';
+ const result=await generateTradeChat(input,model,undefined,async(_url,options)=>{
+  assert.match(JSON.parse(options.body).messages[0].content,/确认付款前先拿书/);
+  return modelReply(request);
+ });
+ assert.deepEqual(result,{engine:'model',reply:request});
+
+ const passive=await generateTradeChat(input,model,undefined,async()=>modelReply('好，你确认后我们再约。'));
+ assert.equal(passive.engine,'rules');
+ assert.match(passive.reply,/先取书/);
+
+ const followUp=[...history,{role:'seller',text},{role:'buyer',text:request}];
+ const accept='好，那等你确认后再碰面。';
+ for(const next of [
+  parseTradeChat({text:'订单还是待付款，等我确认了再交书。',screenshotViewed:true,history}),
+  parseTradeChat({text:'别先来拿书，我这边没到账。',screenshotViewed:true,history}),
+  parseTradeChat({text:'不会延迟这么久的',screenshotViewed:true,history:followUp}),
+ ]){
+  assert.deepEqual(await generateTradeChat(next,model,undefined,async()=>modelReply(accept)),{engine:'model',reply:accept});
+  const repeated=await generateTradeChat(next,model,undefined,async()=>modelReply(request));
+  assert.equal(repeated.engine,'rules');
+  assert.match(repeated.reply,/你确认后/);
+ }
+});
+
 test('buyer reply cannot claim to verify the seller order or send external contacts',async()=>{
  const input=parseTradeChat({text:'到账了吗？',screenshotViewed:false,history:[]});
  for(const reply of ['你的平台订单已经到账了。','不用查单，马上交书。','加我微信吧。','点 https://example.test 确认。','订单金额是38。']){
