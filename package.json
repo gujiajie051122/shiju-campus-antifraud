@@ -14,7 +14,8 @@
     "db:generate": "drizzle-kit generate",
     "test": "node --experimental-strip-types --test tests/*.test.mjs",
     "typecheck": "tsc --noEmit",
-    "db:init:local": "node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js d1 execute DB --local --config wrangler.local.jsonc --file drizzle/0000_lucky_hammerhead.sql"
+    "db:init:local": "node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js d1 execute DB --local --config wrangler.local.jsonc --file drizzle/0000_lucky_hammerhead.sql",
+    "build:netlify": "next build --webpack"
   },
   "dependencies": {
     "@base-ui/react": "^1.7.0",
