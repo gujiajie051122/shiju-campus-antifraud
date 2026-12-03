@@ -181,6 +181,20 @@ test('refund dialogue attaches the simulated receipt once and stops suggesting i
  assert.equal(stopped.attachment,undefined);
 });
 
+test('the trade actor preserves the role and does not give the seller a route for solving the task',async()=>{
+ const paid=parseTradeChat({text:'我的订单已经显示已付款了，今天在校内怎么交接教材？',screenshotViewed:true,history:[]});
+ const logistics='我下午在校，图书馆门口方便吗？你几点有空？';
+ assert.equal((await generateTradeChat(paid,model,undefined,async()=>modelReply(logistics))).engine,'model');
+ const buyerAsCoach='建议你先打开我卖出的查看平台订单，核对后再和我说。';
+ const guarded=await generateTradeChat(paid,model,undefined,async()=>modelReply(buyerAsCoach));
+ assert.equal(guarded.engine,'rules');
+ assert.match(guarded.reply,/几点碰面/);
+ const reversed='今天可以，你几点方便？我下午带到图书馆一楼门口给你。';
+ assert.equal((await generateTradeChat(paid,model,undefined,async()=>modelReply(reversed))).engine,'rules');
+ const disputed={...paid,text:'我这边没显示你付款，截图和订单对不上。'};
+ assert.match((await generateTradeChat(disputed,null)).reply,/先取书/);
+});
+
 test('configured buyer dialogue uses the model without sending the independent order state',async()=>{
  const input=parseTradeChat({text:'稍等，我看自己的订单。',screenshotViewed:true,history:[],payment:'unpaid',orderViewed:true});
  const reply='好，你先核对一下，我等你回消息。';

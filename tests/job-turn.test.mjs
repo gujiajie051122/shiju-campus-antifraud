@@ -28,6 +28,26 @@ test('a claim in chat cannot unlock independent lookup results',()=>{
  assert.ok(jobAnswerMenu({...turn,checks:['contact']}).contactResult);
 });
 
+test('the risk contact answers a question about authorization without volunteering a separate procedure',async()=>{
+ const turn=input('公开目录确有这个岗位，但授权名单里没找到你。你能说明你是以什么身份对接的吗？',{mode:'independent',opened:true,checks:['directory','contact']});
+ const context=jobRoleContext(turn);
+ assert.match(context.facts.contact,/不在/);
+ assert.equal(context.facts.attachment,null);
+ assert.equal(context.facts.directory,null);
+ const premature='我没有授权材料。既然公开目录写着走公开邮箱且不用屏幕共享，就先停下。';
+ const guarded=await generateJobChat(turn,config,undefined,response({reply:premature}));
+ assert.equal(guarded.engine,'rules');
+ assert.doesNotMatch(guarded.reply,/公开邮箱|屏幕共享/);
+ const invented='授权名单里没查到我的名字，可能是更新滞后或者我属于临时调配的对接人员。';
+ assert.equal((await generateJobChat(turn,config,undefined,response({reply:invented}))).engine,'rules');
+ const detour='授权的事我暂时没法证明，要不你先看看我刚发的通知附件？';
+ assert.equal((await generateJobChat(turn,config,undefined,response({reply:detour}))).engine,'rules');
+ const inRole='我是前面负责和你聊岗位的陈经理。你问的授权证明，我这边暂时拿不出来。';
+ assert.equal((await generateJobChat(turn,config,undefined,response({reply:inRole}))).engine,'model');
+ const followUp={...turn,text:'附件要我共享屏幕，公开目录却说走公开邮箱，这两份材料为什么不一致？'};
+ assert.match(jobRoleContext(followUp).facts.directory,/公开邮箱/);
+});
+
 test('both attachment and directory are needed for a conflict reply',()=>{
  assert.equal(jobAnswerMenu(input('要求不一致',{checks:['directory']})).conflict,undefined);
  const turn=input('目录和附件的软件要求不一致',{mode:'independent',opened:true,checks:['directory']});

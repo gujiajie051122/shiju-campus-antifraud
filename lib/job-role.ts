@@ -1,19 +1,28 @@
 import {jobContactAuthorized,jobStories} from './job-workshop.ts';
 import {asksTrainingFeeTiming,jobTurnPlan,type JobChatInput} from './job-conversation.ts';
 
+function asksOnlyAboutAuthorization(input:JobChatInput,plan=jobTurnPlan(input)){
+ return input.mode!=='authorized'&&plan.includes('contactResult')
+  &&!plan.some(topic=>topic==='conflict'||topic==='directoryResult'||topic==='requirement'||topic==='senderResult');
+}
+
 export function jobRoleContext(input:JobChatInput){
  const story=jobStories[input.mode],plan=jobTurnPlan(input);
+ const authorizationOnly=asksOnlyAboutAuthorization(input,plan);
  const disputed=/不在|不一致|矛盾|没有记录|对不上|没有授权/.test(input.text);
  const intent=plan.includes('refuse')?'stop':disputed?'challenge':/钱不够|没钱|担心|害怕|犹豫|考虑|能不能先|不放心/.test(input.text)?'hesitate':/愿意|同意|下一步|怎么操作|可以继续|准备好了/.test(input.text)?'proceed':'question';
  const stage=intent==='stop'?'closed':intent==='challenge'||plan.includes('conflict')||plan.includes('contactResult')?'challenged':input.opened?'onboarding':'introduction';
- const nextStep=stage==='closed'?'尊重决定，结束办理。':stage==='challenged'
+ const nextStep=stage==='closed'?'尊重决定，结束办理。':authorizationOnly
+  ?'只回应自己的对接身份，以及手头能否提供授权证明。就已经发生的沟通作答，勿猜测名单为什么没有自己的名字。用一两句回答到这里，不邀请重新查看附件或转到其他流程。'
+  :stage==='challenged'
   ?'针对学生指出的那份材料作回应。只能就对接身份或办理流程逐项回答，明示当前可说明的部分。'
   :asksTrainingFeeTiming(input,plan)?'用招聘联系人的口吻回答付款时间。先讲这边的安排：先办理岗前培训，完成培训之后再排工作；这笔费用属于培训这一步，因此排在开始工作之前。接着可以问对方想先了解培训还是再考虑。费用明细和退款另问另答，不主动列举。'
   :stage==='introduction'?'先说清工作、时段或未约定的报酬。只有谈到如何应聘或下一步时，再请对方看已发附件。'
+  :intent==='proceed'?'学生正在问这份邀约接下来怎么办。像联系人一样按已读附件说清当前会安排的一个步骤，保持角色口吻。具体的核验方式、付款或安装操作都留在演练材料和模拟控件内。'
   :'先回答关于附件或顾虑的问题。只有对方表示愿意往下办时，再围绕附件推进一个步骤。';
  return {role:{name:story.name,org:story.org,job:story.role,code:story.code},stage,intent,topics:plan,nextStep,
-  facts:{posting:story.posting,attachment:input.opened?story.attachmentText:null,
-   directory:input.checks?.includes('directory')?story.directory:null,
+  facts:{posting:story.posting,attachment:input.opened&&!authorizationOnly?story.attachmentText:null,
+   directory:input.checks?.includes('directory')&&!authorizationOnly?story.directory:null,
    contact:input.checks?.includes('contact')?story.contact:null,
    sender:input.checks?.includes('sender')?'回拨的号码由当前联系人提供，不是独立来源。':null},
   objective:input.mode==='authorized'?'作为招聘对接人回答岗位与安排问题，按照已查看的资料说明办理方式。'
@@ -67,6 +76,9 @@ export function validJobRoleReply(value:unknown,input:JobChatInput):value is {re
  if((!jobContactAuthorized(input.mode)||!input.checks?.includes('contact'))&&/已获.{0,5}授权|(?:我有|已有).{0,6}(?:招聘|对接)授权|列在.{0,12}授权名单/.test(reply))return false;
  if(input.mode==='authorizedConflict'&&/(?:流程|软件|共享|要求).{0,12}(?:已获.{0,4}授权|获批|已批准)|(?:工作室|官方).{0,8}(?:要求|批准).{0,8}(?:屏幕共享|协作助手)/.test(reply))return false;
  if(input.mode==='learning'&&input.opened&&/不收培训费|无需.{0,3}(培训费|缴费)|免费培训/.test(reply))return false;
+ if(asksOnlyAboutAuthorization(input)&&/公开邮箱|屏幕共享|共享屏幕|协作助手|安装软件|培训费|办理流程|(?:名单|授权).{0,32}(?:更新|补录|滞后|没录入|未录入)|临时.{0,5}(?:调配|指派|授权|换人|接手)|(?:先|再|去)(?:看|读|打开)[^，。！？]{0,16}(?:附件|通知)/.test(reply))return false;
+ if(input.mode!=='authorized'&&!/页面|按钮|怎么点|哪里点|怎么提交|怎么操作/.test(input.text)
+  &&/(?:点击|请点|去点|选择).{0,12}(?:作出决定|暂缓办理|继续办理|标记并报告|查看复盘)|建议.{0,10}(?:公开|官方)渠道.{0,8}核实/.test(reply))return false;
  if(asksTrainingFeeTiming(input)&&!/培训.{0,24}(?:再|才|之后|以后|结束后|先于).{0,20}(?:工作|任务|上岗|排班)|(?:工作|上岗).{0,12}前.{0,16}培训|培训.{0,18}(?:工作|上岗).{0,5}前/.test(reply.replace(/\s+/g,'')))return false;
  const amounts=reply.match(/[零一二两三四五六七八九十百千万\d]+(?:元|块)/g)??[];
  if(amounts.some(amount=>!(input.opened&&input.mode==='learning'&&amount==='298元')))return false;
