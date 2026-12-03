@@ -18,8 +18,13 @@ export function jobChatInput(run:JobRun,text:string,quote?:JobLog['quote']):JobC
   ...(quote?{quote}:{})};
 }
 
-export function asksTrainingFeeReason({mode,opened,text}:JobChatInput){
- return mode==='learning'&&opened&&/培训费|交费|缴费|费用/.test(text)&&/为什么|凭什么|用途|做什么用|用在|说清|用来/.test(text);
+export function asksTrainingFeeTiming(input:JobChatInput,selection=jobTurnPlan(input)){
+ const {mode,opened,text}=input;
+ return mode==='learning'&&opened
+  &&!selection.some(topic=>topic==='refuse'||topic==='conflict'||topic.endsWith('Result'))
+  &&/培训费|交费|缴费|费用|298/.test(text)
+  &&/提前|先.{0,4}(?:交|缴|付|收)|上岗前|还没上岗|还没开始|工作前|培训前/.test(text)
+  &&/为什么|凭什么|怎么|原因|能不能|可不可以/.test(text);
 }
 
 // Grounded preset replies used only when model generation is unavailable.
@@ -84,7 +89,11 @@ export function jobTurnPlan(input:JobChatInput):string[]{
 
 export function jobTurnReply(input:JobChatInput,selection=jobTurnPlan(input)):string{
  const menu=jobAnswerMenu(input);
- if(!selection.some(id=>id==='refuse'||id==='conflict'||id==='contactResult')&&asksTrainingFeeReason(input))return '我拿到的说明只写了这笔费用用于岗前培训，没写为什么要在上岗前先交，也没列具体费用明细。';
+ if(asksTrainingFeeTiming(input,selection)){
+  const sequence='我这边先安排岗前培训，培训完再排任务。298元是培训费，按这份安排要在培训开始前办理。';
+  const next=/退费|退款|退回|能.{0,6}退/.test(input.text)?'退费这块我现在给不了承诺。':'你是想先问一下培训安排，还是再考虑一下？';
+  return sequence+next;
+ }
  if(input.mode==='authorized'){
   if(!selection.includes('refuse')&&/愿意|同意|下一步|怎么操作|可以继续/.test(input.text))return menu.requirement;
   return selection.map(id=>menu[id]??menu.unknown).join('\n\n');

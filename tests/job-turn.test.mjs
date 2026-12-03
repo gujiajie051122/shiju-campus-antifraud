@@ -35,6 +35,24 @@ test('both attachment and directory are needed for a conflict reply',()=>{
  assert.match(jobTurnReply(turn),/公开邮箱/);assert.doesNotMatch(jobTurnReply(turn),/298元/);
 });
 
+test('a fee timing question is answered from the training sequence',async()=>{
+ const turn=input('我看了附件，为什么工作还没开始就要交培训费？',{opened:true});
+ const inCharacter='我这边是先培训，培训完再安排工作。这笔费用算在培训这一步。你想先问一下培训怎么安排吗？';
+ const oldReply='附件只写了298元用于岗前培训，为什么提前交、费用包含什么以及能否退回，目前没有说明。';
+ assert.match(jobRoleContext(turn).nextStep,/完成培训之后再排工作/);
+ assert.equal((await generateJobChat(turn,config,undefined,response({reply:inCharacter}))).engine,'model');
+ const fallback=await generateJobChat(turn,config,undefined,response({reply:oldReply}));
+ assert.equal(fallback.engine,'rules');
+ assert.match(fallback.reply,/培训完再排任务/);
+ assert.doesNotMatch(fallback.reply,/退费|退款|明细/);
+ assert.doesNotMatch(jobTurnReply({...turn,opened:false}),/298元/);
+ assert.match(jobTurnReply({...turn,text:'为什么要先交培训费；如果不做能退吗？'}),/退费这块/);
+
+ const disputed={...turn,text:'我查到目录写着不收培训费，为什么还要先交？',checks:['directory']};
+ assert.match(jobTurnReply(disputed),/目录不一致/);
+ assert.doesNotMatch(jobTurnReply(disputed),/先问一下培训安排/);
+});
+
 test('network fallback uses the same multi-question plan',async()=>{
  const result=await generateJobChat(input('工作内容和报酬呢'),config,undefined,async()=>new Response('',{status:503}));
  assert.equal(result.engine,'rules');assert.ok(result.warning);assert.match(result.reply,/活动资料/);assert.match(result.reply,/结算周期/);
