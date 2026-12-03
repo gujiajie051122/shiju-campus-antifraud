@@ -52,7 +52,7 @@ export function JobConversationDetails({run,view,avatar,onView,onVerify,onDocume
       <span className="job-details-icon job-details-pdf" aria-hidden="true">PDF</span><span><strong>{story.attachment}</strong><small>{story.name} 发送的附件</small></span><span className="job-details-read">{evidence('attachment')?'已查看':'查看'}</span><ChevronRight size={16} aria-hidden="true"/>
      </button>
     </div>
-    {run.mode==='independent'&&evidence('attachment')&&<>
+    {(run.mode==='independent'||run.mode==='authorizedConflict')&&evidence('attachment')&&<>
      <button type="button" className="job-app-request" onClick={onInstall}>模拟安装协作助手<ChevronRight size={16}/></button>
      <p className="job-app-request-note">仅记录安装选择，不会下载软件或开启屏幕共享。</p>
     </>}

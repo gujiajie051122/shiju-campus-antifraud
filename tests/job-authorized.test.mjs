@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {explainJobFinding,finishJob,jobEvent,jobReview,jobStories,makeJobRun} from '../lib/job-workshop.ts';
+import {explainJobFinding,finishJob,jobDocumentMode,jobEvent,jobReview,jobStories,makeJobRun,nextJobChallenge} from '../lib/job-workshop.ts';
 import {jobOutcome} from '../lib/job-outcome.ts';
 import {jobReflectionContext,jobReviewInput,matchesJobReviewBasis,parseJobReviewInput} from '../lib/job-reflection.ts';
 import {readJobHistory} from '../lib/job-history.ts';
 import {generateJobChat,parseJobChat} from '../lib/job-dialogue.ts';
+import {jobChatInput,jobTurnPlan} from '../lib/job-conversation.ts';
 
 function collect(run,...actions){
  for(const action of actions)run=jobEvent(run,action,jobStories[run.mode][action]??'模拟材料');
@@ -57,6 +58,39 @@ test('a normal invite and a legacy risky run survive the same history format',()
  assert.equal(jobOutcome(oldRun).state,'verified');
  assert.equal(jobOutcome(newRun).state,'confirmed');
  assert.match(jobReview(newRun)[1].text,/公开邮箱/);
+});
+
+test('an authorized contact can still present conflicting paperwork',()=>{
+ assert.equal(nextJobChallenge('independent'),'authorized');
+ assert.equal(nextJobChallenge('authorized'),'authorizedConflict');
+ assert.equal(nextJobChallenge('authorizedConflict'),'independent');
+ assert.equal(jobDocumentMode('authorizedConflict'),'independent');
+ const onlyContact=collect(makeJobRun('authorizedConflict'),'contact');
+ assert.equal(onlyContact.logs[0].text,jobStories.independent.opening);
+ assert.equal(explainJobFinding(finishJob(onlyContact,'pause','','consistent')).status,'insufficient');
+ const checked=collect(onlyContact,'attachment','directory');
+ const paused=finishJob(checked,'pause','','process');
+ assert.equal(jobOutcome(paused).state,'verified');
+ assert.equal(jobOutcome(paused).identity,false);
+ assert.equal(jobOutcome(paused).process,true);
+ assert.equal(jobOutcome(finishJob(checked,'continue','','consistent')).state,'misread');
+ const context=jobReflectionContext(parseJobReviewInput(jobReviewInput(paused)));
+ assert.match(context.evidence.find(item=>item.id==='job-contact').text,/陈经理列在/);
+ assert.match(context.candidates.find(item=>item.id==='conflict').text,/屏幕共享.*冲突/);
+ assert.deepEqual(readJobHistory(JSON.stringify({version:1,runs:[paused]})),[paused]);
+});
+
+test('an explicit recruitment refusal stays closed after the original message leaves recent history',async()=>{
+ const initial=makeJobRun('learning');
+ const exploring=jobEvent(initial,'user','如果我拒绝，还能问排班吗？');
+ assert.equal(jobChatInput(exploring,'排班怎么定').closed,undefined);
+ let declined=jobEvent(exploring,'user','我拒绝继续办理。');
+ for(let index=0;index<8;index++)declined=jobEvent(declined,'actor','好，这一步已经暂停。');
+ const input=jobChatInput(declined,'还能回看排班吗？');
+ assert.equal(input.closed,true);
+ assert.deepEqual(jobTurnPlan(input),['refuse']);
+ const reply=await generateJobChat(input,null);
+ assert.doesNotMatch(reply.reply,/交费|培训费|安装/);
 });
 
 test('normal reflection and chat stay within the current branch and evidence',async()=>{

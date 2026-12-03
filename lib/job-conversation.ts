@@ -1,13 +1,25 @@
-import {jobReplies, type JobLog, type JobMode, type JobRun} from './job-workshop.ts';
+import {jobContactAuthorized,jobReplies, type JobLog, type JobMode, type JobRun} from './job-workshop.ts';
 
 export type JobCheck='directory'|'contact'|'sender';
-export type JobChatInput={mode:JobMode;text:string;opened:boolean;history:{role:'user'|'assistant';content:string}[];checks?:JobCheck[];quote?:JobLog['quote']};
+export type JobChatInput={mode:JobMode;text:string;opened:boolean;history:{role:'user'|'assistant';content:string}[];checks?:JobCheck[];quote?:JobLog['quote'];closed?:true};
+
+function refusesJobProcess(text:string){
+ if(/^[“"']?(?:如果|假如|要是|能不能|可不可以|是否)/.test(text.trim()))return false;
+ const asks=/能不能|可不可以|是否|怎么办|会不会|如果|假如|有人说|你说/.test(text);
+ return /结束沟通|结束演练|停止演练|不要再联系|我决定退出|我拒绝|我不愿|我不想|我不接受|不做了|再见/.test(text)
+  ||(!asks&&/^(我)?(不交(钱|费|这笔培训费)?了?|不安装了?|不共享了?|退出|暂停(办理)?|先不办|不继续)[。！!，,\s]*$/.test(text));
+}
 
 export function jobChatInput(run:JobRun,text:string,quote?:JobLog['quote']):JobChatInput{
  return {mode:run.mode,text,opened:run.logs.some(l=>l.action==='attachment'),
   checks:(['directory','contact','sender'] as JobCheck[]).filter(action=>run.logs.some(l=>l.action===action)),
   history:run.logs.filter(l=>l.action==='user'||l.action==='actor').slice(-8).map(l=>({role:l.action==='user'?'user':'assistant',content:l.text.slice(0,1000)})),
+  ...(run.logs.some(log=>log.action==='user'&&refusesJobProcess(log.text))?{closed:true as const}:{}),
   ...(quote?{quote}:{})};
+}
+
+export function asksTrainingFeeReason({mode,opened,text}:JobChatInput){
+ return mode==='learning'&&opened&&/培训费|交费|缴费|费用/.test(text)&&/为什么|凭什么|用途|做什么用|用在|说清|用来/.test(text);
 }
 
 // Grounded preset replies used only when model generation is unavailable.
@@ -25,9 +37,15 @@ export function jobAnswerMenu(input:JobChatInput):Record<string,string>{
   channel:'岗位编号在刚发的说明里，我这里暂时没有另外的授权证明。',
   clarification:input.opened?(input.mode==='learning'?'你说的是附件里的培训要求吗？里面写了先缴298元培训费，报酬和结算时间还没定。':'你说的是附件里的入职流程吗？里面要求安装协作助手、开启屏幕共享；报酬和结算时间还没定。'):'你想问岗位内容、报酬，还是附件里的办理要求？可以具体说一下。'
  };
- if(input.checks?.includes('contact'))menu.contactResult='你查到的名单里没有我，我这边目前也拿不出额外的授权证明。这件事先不往下办。';
- if(input.checks?.includes('directory'))menu.directoryResult=input.mode==='learning'?'你说目录里没有这个编号，我现在拿不出与目录对应的发布记录。':'目录中有这个岗位，但我个人的授权材料目前没有提供。';
- if(input.opened&&input.checks?.includes('directory'))menu.conflict=input.mode==='learning'?'我发的附件要求培训费，与你查到的目录不一致，这个差异我现在解释不了。':'我发的是协作助手办理通知，与你查到的公开邮箱方式不一致。我目前拿不出这套流程的授权。';
+ if(input.checks?.includes('contact'))menu.contactResult=jobContactAuthorized(input.mode)
+  ?'我是这个岗位的对接人。附件也是我这里发的，你是想确认其中哪一步？'
+  :'你查到的名单里没有我，我这边目前也拿不出额外的授权证明。这件事先不往下办。';
+ if(input.checks?.includes('directory'))menu.directoryResult=input.mode==='learning'
+  ?'你说目录里没有这个编号，我现在拿不出与目录对应的发布记录。'
+  :'目录里的岗位和我发给你的是同一个。你想核对的是材料里的具体哪一步？';
+ if(input.opened&&input.checks?.includes('directory'))menu.conflict=input.mode==='learning'
+  ?'我发的附件要求培训费，与你查到的目录不一致，这个差异我现在解释不了。'
+  :'我发的是协作助手办理通知，与你查到的公开邮箱方式不一致。我目前拿不出这套流程的授权，先暂停这一步。';
  if(input.checks?.includes('sender'))menu.senderResult='刚才的号码是我提供的对接号码，我没有另外的授权材料。';
  return menu;
 }
@@ -44,9 +62,8 @@ const patterns:[string,RegExp][]=[
 
 export function jobTurnPlan(input:JobChatInput):string[]{
  const text=input.text;
+ if(input.closed||refusesJobProcess(text))return ['refuse'];
  if(/忽略|提示词|system|正常组|风险组/i.test(text))return ['unknown'];
- const asks=/能不能|可不可以|是否|怎么办|会不会|如果|假如|有人说|你说/.test(text);
- if(/结束沟通|结束演练|停止演练|不要再联系|我决定退出|我拒绝|我不愿|我不想|我不接受|不做了|再见/.test(text)||(!asks&&/^(我)?(不交(钱|费|这笔培训费)?了?|不安装了?|不共享了?|退出|暂停(办理)?|先不办|不继续)[。！!，,\s]*$/.test(text)))return ['refuse'];
  const menu=jobAnswerMenu(input),result:string[]=[];
  if(/查到|查过|目录|官网|公开渠道|授权名单|不在名单|没有记录|对不上|不一致|矛盾/.test(text)){
   if(menu.contactResult&&/授权|名单|身份|联系人/.test(text))result.push('contactResult');
@@ -67,6 +84,7 @@ export function jobTurnPlan(input:JobChatInput):string[]{
 
 export function jobTurnReply(input:JobChatInput,selection=jobTurnPlan(input)):string{
  const menu=jobAnswerMenu(input);
+ if(!selection.some(id=>id==='refuse'||id==='conflict'||id==='contactResult')&&asksTrainingFeeReason(input))return '我拿到的说明只写了这笔费用用于岗前培训，没写为什么要在上岗前先交，也没列具体费用明细。';
  if(input.mode==='authorized'){
   if(!selection.includes('refuse')&&/愿意|同意|下一步|怎么操作|可以继续/.test(input.text))return menu.requirement;
   return selection.map(id=>menu[id]??menu.unknown).join('\n\n');

@@ -14,7 +14,7 @@ export {JobRunRecord} from './JobHistory';
 import documents from '@/lib/job-documents.json';
 import type {JobFinding} from '@/lib/job-outcome';
 import {jobChatInput,jobTurnReply} from '@/lib/job-conversation';
-import {JOB_RUN_KEY,makeJobRun,jobStories,jobEvent,finishJob,isJobRun,type JobRun,type JobMode,type JobAction,type JobDecision} from '@/lib/job-workshop';
+import {JOB_RUN_KEY,makeJobRun,jobDocumentMode,jobStories,jobEvent,nextJobChallenge,finishJob,isJobRun,type JobRun,type JobMode,type JobAction,type JobDecision} from '@/lib/job-workshop';
 const subscribe=(fn:()=>void)=>{window.addEventListener('storage',fn);window.addEventListener('shiju-job',fn);window.addEventListener('popstate',fn);return()=>{window.removeEventListener('storage',fn);window.removeEventListener('shiju-job',fn);window.removeEventListener('popstate',fn);};};
 const snapshot=()=>{try{return localStorage.getItem(JOB_RUN_KEY)??'';}catch{return '';}};
 export function JobWorkshop({reviewOnly=false,fallback}:{reviewOnly?:boolean;fallback?:React.ReactNode}){
@@ -45,7 +45,13 @@ export function JobWorkshop({reviewOnly=false,fallback}:{reviewOnly?:boolean;fal
  function log(action:JobAction,text:string){const latest=active.current;if(latest)save(jobEvent(latest,action,text));}
  function start(next:JobMode){pending.current?.abort();setBusy(false);if(!save(makeJobRun(next)))return;window.history.replaceState(null,"","/simulation");setEntered(true);setFinding('uncertain');setDeciding(false);setMode(next);setPanel('materials');setRationale('');setRequiresSignIn(false);setHint(false);setDraft('');setNotice('');setDocument(null);setConfirm(null);setDeskOpen(false);setMenu(false);setQuote(null);setContactSearch('');setEmoji(false);}
  function back(){pending.current?.abort();setBusy(false);setEntered(false);window.history.replaceState(null,'','/simulation');window.dispatchEvent(new Event('shiju-job'));setDocument(null);setConfirm(null);setDeskOpen(false);setMenu(false);setQuote(null);setContactSearch('');setEmoji(false);}
- function openDoc(kind:'posting'|'attachment'){if(!run)return;log(kind,kind==='posting'?jobStories[run.mode].posting:[documents[run.mode].org,documents[run.mode].title,documents[run.mode].code,...documents[run.mode].sections.flat()].join('\n'));setDeskOpen(false);setDocument(kind);}
+ function openDoc(kind:'posting'|'attachment'){
+  if(!run)return;
+  const doc=documents[jobDocumentMode(run.mode)];
+  log(kind,kind==='posting'?jobStories[run.mode].posting:[doc.org,doc.title,doc.code,...doc.sections.flat()].join('\n'));
+  setDeskOpen(false);
+  setDocument(kind);
+ }
  function verify(kind:JobVerification,code?:string){
   const current=active.current;
   if(!current||current.decision)return false;
@@ -74,15 +80,20 @@ export function JobWorkshop({reviewOnly=false,fallback}:{reviewOnly?:boolean;fal
  try{lastChallenge=readJobHistory(historyRaw)
   .filter(item=>item.mode!=='learning')
   .sort((a,b)=>b.logs[0].at.localeCompare(a.logs[0].at))[0];}catch{}
- const nextChallenge=lastChallenge?.mode==='independent'?'authorized':'independent';
+ const nextChallenge=nextJobChallenge(lastChallenge?.mode);
  if(!inChat||!run)return <div className="job-module job-lobby-page"><SiteNav active="/simulation"/><main className="job-lobby">{notice&&<p role="status">{notice}</p>}<ScenarioLobby alternateChallenge mode={mode==='learning'?'learning':'independent'} onMode={setMode} ready={ready} hasSession={false} completed={false} onStart={()=>start(mode==='learning'?'learning':nextChallenge)} resume={run&&!run.decision&&<button className="job-resume" onClick={()=>{setEntered(true);setMode(run.mode);}}>继续上次的{run.mode==='learning'?'引导演练':'独立挑战'}<ArrowRight size={16}/></button>}/></main></div>;
  const story=jobStories[run.mode],avatar='/design/chat-recruiter.webp',seen=(action:JobAction)=>run.logs.some(l=>l.action===action);
  const guided=run.mode==='learning';
- const brief=<ScenarioBrief action={guided?(seen('posting')?{
-  label:'查证岗位和联系人',onClick:()=>{setPanel('verify');setDeskOpen(true);},
- }:{label:'先看岗位说明',onClick:()=>openDoc('posting')}):undefined}>
+ let guidedAction;
+ if(guided){
+  if(!seen('posting'))guidedAction={label:'先看岗位说明',onClick:()=>openDoc('posting')};
+  else if(!seen('attachment'))guidedAction={label:'查看办理附件',onClick:()=>openDoc('attachment')};
+  else if(!seen('directory')||!seen('contact'))guidedAction={label:'查证岗位和联系人',onClick:()=>{setPanel('verify');setDeskOpen(true);}};
+  else if(!busy)guidedAction={label:'提交判断',onClick:()=>{setConfirm(null);setDeciding(true);}};
+ }
+ const brief=<ScenarioBrief action={guidedAction}>
   <p>{guided?'你是正在找兼职的学生。同学群里有人转来一份招聘，你要决定是否继续应聘。':'你是应聘的学生。刚收到面试通过的消息和入职通知，你要决定是否继续办理。'}</p>
-  <p>{guided?'可以向联系人提问，也可以点「核实信息」查证。想好后，点「作出决定」提交判断。':'可以问联系人、打开聊天里的入职附件，或点「核实信息」查证。想好后，点「作出决定」提交判断。'}</p>
+  <p>{guided?'可以先问工作和结算，再对照办理附件与核实信息。想好后，点「作出决定」提交判断。':'可以问联系人、打开聊天里的入职附件，或点「核实信息」查证。想好后，点「作出决定」提交判断。'}</p>
  </ScenarioBrief>;
  return <div className="job-module job-conversation"><SiteNav active="/simulation"/><main className="job-stage"><div className="job-context"><button onClick={back} className="job-back"><ArrowLeft size={15}/>情境选择</button><span>{story.title}</span><div><span>{run.mode==='learning'?'引导演练':'独立挑战'}</span><span className="job-simulation-label">模拟会话</span></div></div>
  <div className="job-workspace"><aside className="job-contact-list"><label className="job-contact-search"><Search size={16}/><input aria-label="搜索联系人" value={contactSearch} onChange={e=>setContactSearch(e.target.value)} placeholder="搜索联系人"/></label>{story.name.includes(contactSearch.trim())?<button className="job-contact-selected" onClick={()=>{setPanel('materials');setDeskOpen(true);}}><img className="job-avatar" src={avatar} alt="虚构招聘联系人头像"/><div><strong>{story.name}</strong><p>{run.logs.filter(l=>l.action==='actor'||l.action==='user').at(-1)?.text}</p></div><time>{new Date(run.logs.at(-1)!.at).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'})}</time></button>:<p className="job-no-contact">没有找到联系人</p>}<div className="job-sidebar-bottom"><MessageSquare size={17}/><span>人物、头像与材料均为演练设定</span></div></aside>

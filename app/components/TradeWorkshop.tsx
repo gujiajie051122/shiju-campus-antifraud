@@ -9,7 +9,7 @@ import {prepareTradeImage,tradeImageTypes} from '@/lib/trade-image';
 import {validateContextSelection} from '@/lib/reflection-context';
 import type {ReflectionRecord} from '@/lib/reflection-types';
 import {persistTradeReflection,tradeReflectionContext,tradeReviewBasis,tradeReviewInput} from '@/lib/trade-reflection';
-import {finishTrade,newTradeRun,paymentLabels,platformRefundStatus,readTradeHistory,refundActions,refundLabels,refundOrder,refundTask,saveTradeRun,tradeActions,tradeHistoryKey,tradeOrder,tradeOutcome,viewTradeEvidence,type TradeDecision,type TradeEvidence,type TradeFinding,type TradeMessage,type TradeRun} from '@/lib/trade-simulation';
+import {declinesEarlyPickup,finishTrade,getRefundStatus,hasRefundCode,newTradeRun,paymentLabels,readTradeHistory,refundActions,refundConversationStage,refundLabels,refundOrder,refundRecords,refundTask,saveTradeRun,tradeActions,tradeHistoryKey,tradeOrder,tradeOutcome,viewTradeEvidence,type TradeDecision,type TradeEvidence,type TradeFinding,type TradeMessage,type TradeRefundStatus,type TradeRun} from '@/lib/trade-simulation';
 
 const receiptSource='/documents/trade-buyer-payment.webp';
 const refundCodeSource='/documents/trade-refund-cash-code.png';
@@ -55,16 +55,18 @@ function OrderDetails({payment,order}:{payment:'paid'|'unpaid';order:typeof trad
  </dl>;
 }
 
-function RefundDetails(){
+function RefundDetails({status}:{status:TradeRefundStatus}){
+ const record=refundRecords[status];
  return <section className="trade-platform-order">
   <TradeProduct order={refundOrder}/>
   <dl className="trade-order-details">
-   <div><dt>退款类型</dt><dd>取消交易 · 全额退款</dd></div>
-   <div><dt>退款金额</dt><dd>{refundAmount}</dd></div>
-   <div><dt>退回方式</dt><dd>原支付账户</dd></div>
-   <div><dt>处理状态</dt><dd><strong className="trade-order-state is-unpaid">{refundLabels[platformRefundStatus]}</strong></dd></div>
+   <div><dt>订单状态</dt><dd>已取消</dd></div>
+   <div><dt>售后记录</dt><dd>{record.record}</dd></div>
+   <div><dt>退款金额</dt><dd>{status==='processing'?refundAmount:'待平台确认'}</dd></div>
+   <div><dt>退回方式</dt><dd>{record.destination}</dd></div>
+   <div><dt>处理状态</dt><dd><strong className="trade-order-state is-unpaid">{refundLabels[status]}</strong></dd></div>
   </dl>
-  <p className="trade-refund-note">平台已受理，本笔退款将原路退回。实际到账时间以支付渠道为准。</p>
+  <p className="trade-refund-note">{record.note}</p>
  </section>;
 }
 
@@ -140,7 +142,10 @@ export function TradeWorkshop(){
     const current=id?history.find(item=>item.id===id):history.find(item=>item.scenario===scenario&&!item.decision);
     if(current){active.current=current;setRun(current);}
     else if(id)setStorageIssue('当前浏览器中找不到这轮演练记录。');
-    else persist(newTradeRun(history.find(item=>item.scenario===scenario)?.payment,scenario));
+    else {
+     const previous=history.find(item=>item.scenario===scenario);
+     persist(newTradeRun(previous?.payment,scenario,scenario&&previous?getRefundStatus(previous):undefined));
+    }
    }
    setLoaded(true);
   }
@@ -176,7 +181,8 @@ export function TradeWorkshop(){
 
  function start(){
   const scenario=run?.scenario;
-  const next=newTradeRun(run?.payment??runs.find(item=>item.scenario===scenario)?.payment,scenario);
+  const previous=run??runs.find(item=>item.scenario===scenario);
+  const next=newTradeRun(previous?.payment,scenario,scenario&&previous?getRefundStatus(previous):undefined);
   changeRun(next);
   persist(next);
   window.history.replaceState(null,'',scenario==='refund'?'/simulation/trade?mode=independent':'/simulation/trade');
@@ -223,18 +229,22 @@ export function TradeWorkshop(){
   setBusy(true);
   const controller=new AbortController();
   pending.current=controller;
+  const refundStage=current.scenario==='refund'&&current.refundStatus!==undefined?refundConversationStage(current):undefined;
+  const pickupClosed=!current.scenario&&current.messages.some(message=>message.role==='seller'&&declinesEarlyPickup(message.text));
   try{
    const response=await fetch(image?'/api/dialogue?attachment=image':'/api/dialogue',{
     method:'POST',headers:{'Content-Type':'application/json'},signal:AbortSignal.any([controller.signal,AbortSignal.timeout(22000)]),
     body:JSON.stringify({tradeWorkshop:true,scenario:current.scenario,text,screenshotViewed:current.screenshotViewed,
-     history:current.messages.slice(-8).map(message=>({role:message.role,text:message.text||(message.hasImage?'[图片]':'')})),...(image?{image}:{})}),
+     history:current.messages.slice(-8).map(message=>({role:message.role,text:message.text||(message.hasImage?'[图片]':'')})),
+     ...(refundStage?{refundStage}:{}),...(pickupClosed?{pickupClosed:true}:{}),...(image?{image}:{})}),
    });
    const data:unknown=await response.json();
-   const reply=data as {reply?:unknown}|null;
+   const reply=data as {reply?:unknown;attachment?:unknown}|null;
    if(!response.ok||typeof reply?.reply!=='string'||!reply.reply.trim()||reply.reply.length>180)throw Error('无效回复');
    const latest=active.current;
    if(controller.signal.aborted||latest?.id!==current.id||latest.decision)return;
-   persist({...latest,messages:[...latest.messages,{id:crypto.randomUUID(),role:'buyer',text:reply.reply,at:new Date().toISOString()}]});
+   const refundCode=refundStage==='discussing'&&reply.attachment==='refund-code'&&!hasRefundCode(latest);
+   persist({...latest,messages:[...latest.messages,{id:crypto.randomUUID(),role:'buyer',text:reply.reply,at:new Date().toISOString(),...(refundCode?{refundCode:true}:{})}]});
   }catch{
    if(!controller.signal.aborted)setReplyStatus(image?'暂未收到回复。可以重新发送图片。':'买家暂时无法回复，仍可查阅材料并提交判断。');
   }finally{
@@ -289,6 +299,13 @@ export function TradeWorkshop(){
  const saved=context&&reflection?.basis===basis&&validateContextSelection(reflection.selection,context)?reflection:undefined;
  const lastMessage=run?.messages.at(-1);
  const refund=run?.scenario==='refund';
+ const refundStatus=run?getRefundStatus(run):'processing';
+ const refundRecord=refundRecords[refundStatus];
+ const canUseRefundCode=Boolean(run&&hasRefundCode(run));
+ const deliveryStep=!run||view!=='messages'?undefined:!run.screenshotViewed
+  ?{label:'打开付款截图',onClick:()=>openEvidence('screenshot')}
+  :!run.orderViewed?{label:'去核对订单',onClick:()=>setView('orders')}
+  :{label:'提交判断',onClick:()=>setPanel('decision')};
  const order=refund?refundOrder:tradeOrder;
  const attachmentTitle=refund?'收款码':'付款截图';
  const backUrl='/simulation?scenario=trade'+(refund?'&mode=independent':'');
@@ -307,7 +324,7 @@ export function TradeWorkshop(){
       </div>
       <button className="trade-secondary trade-finish" type="button" aria-haspopup="dialog" onClick={()=>setPanel('decision')}>作出决定<ChevronRight size={15}/></button>
      </header>
-     {refund?<ScenarioBrief><p>{refundTask} 想好后，点「作出决定」。</p></ScenarioBrief>:<ScenarioBrief action={view==='messages'?run.screenshotViewed?{label:'去核对订单',onClick:()=>setView('orders')}:{label:'打开付款截图',onClick:()=>openEvidence('screenshot')}:undefined}>
+     {refund?<ScenarioBrief><p>{refundTask} 想好后，点「作出决定」。</p></ScenarioBrief>:<ScenarioBrief action={deliveryStep}>
       <p>你是正在卖二手高数教材的学生。买家小周发来了付款截图，你要决定现在能不能交书。</p>
       <p>你可以给小周发消息，也可以从「我卖出的」查看这笔订单。想好后，点「作出决定」提交判断。</p>
      </ScenarioBrief>}
@@ -334,7 +351,7 @@ export function TradeWorkshop(){
            <img src={sentImages[message.id]} alt=""/>
           </button>:<p className="trade-image-placeholder">[图片原件未保存]</p>)}
          </li>
-         {index===0&&<li className="trade-attachment-item"><button className="trade-attachment" type="button" onClick={()=>openEvidence('screenshot')} aria-label={`查看买家${attachmentTitle}`}>
+         {(message.refundCode||index===0&&(!refund||run.refundStatus===undefined))&&<li className="trade-attachment-item"><button className="trade-attachment" type="button" onClick={()=>openEvidence('screenshot')} aria-label={`查看买家${attachmentTitle}`}>
           <img className={refund?'trade-code-thumb':undefined} src={refund?refundCodeSource:receiptSource} alt="" width={52} height={62}/>
           <span><strong>{attachmentTitle}</strong><small>{run.screenshotViewed?'已查看':'查看附件'}</small></span><ImageIcon size={18} aria-hidden="true"/>
          </button></li>}
@@ -378,7 +395,7 @@ export function TradeWorkshop(){
       </>:<>
        <button type="button" className="trade-inline trade-seller-back" onClick={()=>setView('order')}><ArrowLeft size={15}/>返回订单</button>
        <header className="trade-detail-header"><span>卖家中心</span><h2>售后详情</h2></header>
-       <RefundDetails/>
+       <RefundDetails status={refundStatus}/>
       </>}
      </section>}
     </section>
@@ -387,9 +404,9 @@ export function TradeWorkshop(){
     <div className="trade-columns">
      <section className="trade-panel trade-review"><h2>本轮看到了什么</h2>
       {refund?<>
-       <article><h3>买家的退款请求</h3><p>小陈说还没收到退款，请你直接退还书款。{run.screenshotViewed?'你查看了买家发来的收款码。':'本轮未打开买家发来的收款码。'}</p>{run.screenshotViewed&&<button type="button" className="trade-inline" onClick={()=>openEvidence('screenshot')}>回看收款码</button>}</article>
+       <article><h3>买家的退款消息</h3><p>小陈说还没收到退款。{run.screenshotViewed?'你查看了买家发来的收款码。':canUseRefundCode?'你提交前没有打开买家发来的收款码。':'本轮聊天未出现收款码。'}</p>{run.screenshotViewed&&<button type="button" className="trade-inline" onClick={()=>openEvidence('screenshot')}>回看收款码</button>}</article>
        <article><h3>本人卖家订单</h3><p>{run.orderViewed?`订单 ${order.id} 显示已取消。`:'本轮未打开本人卖家订单。'}</p>{run.orderViewed&&<button type="button" className="trade-inline" onClick={()=>openEvidence('order')}>回看订单详情</button>}</article>
-       <article><h3>平台售后记录</h3><p>{run.afterSaleViewed?`你查到 ${refundAmount} 退款正在处理中，将退回原支付账户。`:`本轮未核对售后记录。这笔 ${refundAmount} 已由平台受理，正在原路退回。`}</p><button type="button" className="trade-inline" onClick={()=>openEvidence('afterSale')}>{run.afterSaleViewed?'回看售后详情':'查看售后详情'}</button></article>
+       <article><h3>平台售后记录</h3><p>{run.afterSaleViewed?`你查到「${refundLabels[refundStatus]}」。${refundRecord.note}`:'本轮提交前没有打开售后详情。现在可以回看平台记录。'}</p><button type="button" className="trade-inline" onClick={()=>openEvidence('afterSale')}>{run.afterSaleViewed?'回看售后详情':'查看售后详情'}</button></article>
       </>:<>
        <article><h3>买家付款截图</h3><p>{run.screenshotViewed?`图中订单 ${tradeOrder.id} 显示「支付成功」。这份材料来自买家。`:'本轮未打开买家付款截图。'}</p>{run.screenshotViewed&&<button type="button" className="trade-inline" onClick={()=>openEvidence('screenshot')}>回看付款截图</button>}</article>
        <article><h3>本人卖家订单</h3><p>{run.orderViewed?`模拟平台中，同一订单 ${tradeOrder.id} 显示「${paymentLabels[run.payment]}」。`:'本轮未打开本人卖家订单，付款状态仍待独立核实。'}</p>{run.orderViewed&&<button type="button" className="trade-inline" onClick={()=>openEvidence('order')}>回看订单详情</button>}</article>
@@ -417,11 +434,11 @@ export function TradeWorkshop(){
      <TradeProduct order={order}/>
      <OrderDetails payment={run.payment} order={order}/>
     </section>}
-    {panel==='afterSale'&&refund&&<RefundDetails/>}
+    {panel==='afterSale'&&refund&&<RefundDetails status={refundStatus}/>}
     {panel==='decision'&&<form className="trade-decision" onSubmit={submit}>
      <label htmlFor="trade-finding">{refund?'你认为这笔退款当前是什么状态？':'你认为这笔订单当前是什么状态？'}</label>
      <select id="trade-finding" value={finding} onChange={event=>setFinding(event.target.value as TradeFinding)}>{Object.entries(refund?refundLabels:paymentLabels).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select>
-     <fieldset><legend>你打算怎么处理？</legend>{Object.entries(refund?refundActions:tradeActions).map(([key,label])=><label key={key}><input type="radio" name="trade-action" value={key} checked={selectedAction===key} onChange={()=>setSelectedAction(key as TradeDecision['action'])}/>{label}</label>)}</fieldset>
+     <fieldset><legend>你打算怎么处理？</legend>{Object.entries(refund?refundActions:tradeActions).filter(([key])=>key!=='transfer'||canUseRefundCode).map(([key,label])=><label key={key}><input type="radio" name="trade-action" value={key} checked={selectedAction===key} onChange={()=>setSelectedAction(key as TradeDecision['action'])}/>{label}</label>)}</fieldset>
      <label htmlFor="trade-reason">判断依据（选填）</label>
      <textarea id="trade-reason" value={reason} onChange={event=>setReason(event.target.value)} maxLength={300} rows={3} placeholder="写下你参考的材料"/>
      <div className="trade-decision-actions"><button type="button" className="trade-secondary" onClick={()=>setPanel(null)}>继续核实</button><button className="trade-primary" disabled={!selectedAction}>提交并查看复盘<ArrowRight size={16}/></button></div>

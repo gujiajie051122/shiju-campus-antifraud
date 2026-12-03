@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {finishTrade,newTradeRun,readTradeHistory,refundOpening,saveTradeRun,tradeOutcome,viewTradeEvidence,tradeHistoryKey} from '../lib/trade-simulation.ts';
+import {finishTrade,getRefundStatus,hasRefundCode,newTradeRun,readTradeHistory,refundConversationStage,refundOpening,saveTradeRun,tradeOutcome,viewTradeEvidence,tradeHistoryKey} from '../lib/trade-simulation.ts';
 import {generateTradeChat,parseTradeChat} from '../lib/trade-dialogue.ts';
 import {parseTradeReviewInput,persistTradeReflection,tradeReflectionContext,tradeReviewBasis,tradeReviewInput} from '../lib/trade-reflection.ts';
 import {analyzeReflectionContext} from '../lib/reflection-answer.ts';
@@ -129,6 +129,56 @@ test('refund dialogue uses the buyer role without access to platform records',as
   assert.equal((await generateTradeChat(input,model,undefined,async()=>modelReply(invalid))).engine,'rules');
  }
  assert.equal(parseTradeChat({scenario:'other',text:'你好',screenshotViewed:false,history:[]}),null);
+});
+
+test('refund replay keeps the same opening while independently verified after-sales states change the right action',()=>{
+ const first=newTradeRun(undefined,'refund');
+ const second=newTradeRun(first.payment,'refund',getRefundStatus(first));
+ assert.equal(second.messages[0].text,first.messages[0].text);
+ assert.equal(getRefundStatus(first),'processing');
+ assert.equal(getRefundStatus(second),'notRequested');
+ assert.equal(hasRefundCode(second),false);
+ const checked=viewTradeEvidence(second,'afterSale');
+ const waited=decide(checked,'waitRefund','notRequested');
+ const verified=decide(checked,'contactSupport','notRequested');
+ assert.equal(tradeOutcome(waited).code,'refund-needs-followup');
+ assert.equal(tradeOutcome(verified).code,'refund-verified');
+ assert.doesNotMatch(tradeOutcome(decide(checked,'transfer','notRequested')).detail,/正在处理/);
+
+ const beforeViewing=tradeReviewInput(decide(second,'waitRefund','unknown'));
+ assert.equal(beforeViewing.refundStatus,undefined);
+ assert.equal(parseTradeReviewInput({...beforeViewing,refundStatus:'notRequested'}),null);
+ const reviewed=parseTradeReviewInput(tradeReviewInput(verified));
+ assert.equal(reviewed.refundStatus,'notRequested');
+ assert.match(tradeReflectionContext(reviewed).evidence.find(item=>item.id==='afterSale').text,/尚未生成退款记录/);
+
+ const {refundStatus,...legacy}=viewTradeEvidence(first,'afterSale');
+ const archived=decide(legacy,'waitRefund','processing');
+ assert.equal(getRefundStatus(archived),'processing');
+ assert.equal(hasRefundCode(archived),true);
+ assert.equal(tradeReviewInput(archived).refundStatus,undefined);
+ assert.deepEqual(readTradeHistory(JSON.stringify({version:1,runs:[archived,verified]})),[archived,verified]);
+});
+
+test('refund dialogue attaches the simulated receipt once and stops suggesting it after a platform decision',async()=>{
+ const run=newTradeRun(undefined,'refund');
+ const check=parseTradeChat({scenario:'refund',refundStage:refundConversationStage(run),text:'你那边的退款怎么样了？',screenshotViewed:false,history:[]});
+ const reply='我这边还没收到，你方便直接帮我退这笔吗？附件发你了。';
+ const result=await generateTradeChat(check,model,undefined,async(_url,request)=>{
+  const payload=JSON.parse(request.body).messages;
+  assert.match(payload[0].content,/提出一次/);
+  assert.doesNotMatch(payload[1].content,/refundStatus|notRequested/);
+  return modelReply(reply);
+ });
+ assert.deepEqual(result,{reply,engine:'model',attachment:'refund-code'});
+ const offered={...run,messages:[...run.messages,{id:'offer',role:'buyer',text:reply,refundCode:true}]};
+ assert.equal(refundConversationStage(offered),'offered');
+ assert.equal((await generateTradeChat({...check,refundStage:'offered'},model,undefined,async()=>modelReply(reply))).attachment,undefined);
+ const closed={...offered,messages:[...offered.messages,{id:'refuse',role:'seller',text:'我先联系平台客服。'}]};
+ assert.equal(refundConversationStage(closed),'closed');
+ const stopped=await generateTradeChat({...check,refundStage:'closed'},model,undefined,async()=>modelReply('好，有结果再跟我说。'));
+ assert.equal(stopped.engine,'model');
+ assert.equal(stopped.attachment,undefined);
 });
 
 test('configured buyer dialogue uses the model without sending the independent order state',async()=>{

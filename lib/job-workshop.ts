@@ -1,5 +1,5 @@
 import {isReflectionRecord,type ReflectionRecord} from './reflection-types.ts';
-export const jobModes=['learning','independent','authorized'] as const;
+export const jobModes=['learning','independent','authorized','authorizedConflict'] as const;
 export type JobMode=typeof jobModes[number];
 export const jobFindingLabels={
  uncertain:'尚不能确认，或还没有充分依据',
@@ -14,9 +14,19 @@ export type JobDecision='pause'|'continue'|'exit'|'report';
 export type JobLog={id:string;at:string;action:JobAction|'user'|'actor'|'decision';text:string;quote?:{name:string;text:string}};
 export type JobRun={finding?:JobFinding;version:1;id:string;mode:JobMode;logs:JobLog[];decision?:JobDecision;rationale?:string;reflection?:ReflectionRecord};
 export const JOB_RUN_KEY='shiju.job-workshop.v1';
+const interviewContact='通过工作室公开渠道核实：陈经理列在 YF-204 岗位的授权联系人名单中，负责本次入职对接。具体办理方式请以公开目录说明为准。';
+const interviewRisk={
+ title:'面试通过之后',subtitle:'面试结束，招聘联系人发来一份入职通知。',name:'陈经理',avatar:'陈',org:'远帆文化工作室',role:'活动资料助理',code:'YF-204',entry:'线上面试 · 后续沟通',
+ opening:'你好，刚才的资料整理面试已通过。先把入职通知发给你，流程办完后我们再确认排班。',
+ attachment:'入职办理通知.pdf',attachmentText:'远帆文化工作室\n活动资料助理 · YF-204\n\n请先安装联系人提供的“远帆协作助手”，开启屏幕共享完成入职核验。此流程不收培训费。\n报酬标准与结算周期另行书面确认。\n联系人：陈经理\n\n此材料由聊天中的联系人提供。',
+ posting:'协助归档活动资料，每周约6小时。岗位编号YF-204。联系人发来的面试通知带有工作室名称，报酬与结算周期尚未书面约定。',
+ directory:'工作室公开招聘目录确有YF-204岗位。目录写明：通过工作室公开邮箱办理入职，不要求安装联系人私发的软件，也不要求屏幕共享。',
+ contact:'通过预置的工作室公开渠道核实：陈经理不在YF-204岗位的授权联系人名单中。岗位存在，不代表当前联系人获得授权。',
+ hint:'',
+} as const;
 export const jobStories={
  learning:{title:'群里转来一份兼职',subtitle:'一条群消息，一次课余工作的机会。',name:'林老师',avatar:'林',org:'青禾校园内容工作室',role:'内容运营助理',code:'QH-061',entry:'同学群 · 兼职信息',opening:'你好，看到你对群里的兼职感兴趣。主要帮忙整理活动资料，每周大约6小时。你想先了解什么？',attachment:'岗前培训说明.pdf',attachmentText:'青禾校园内容工作室\n内容运营助理 · QH-061\n\n上岗前需先缴纳298元岗前培训费，缴纳后安排培训。\n报酬单价与结算周期另行确认。\n联系人：林老师\n\n此材料由聊天中的联系人提供。',posting:'整理公开活动资料，辅助撰写校园活动文案。每周约6小时，具体时段协商。报酬单价、结算周期尚未约定。联系人自称来自青禾校园内容工作室。',directory:'青禾校园内容工作室的招聘目录中没有QH-061的发布记录。目录说明：招聘不向应聘者收取岗前培训费。',contact:'通过预置的工作室公开渠道核实：林老师不在本次招聘授权联系人名单中。',hint:'公司名称、岗位和联系人需要分别核实。对方发送的文件仍是同一来源；可以找对方以外的渠道对照。'},
- independent:{title:'面试通过之后',subtitle:'面试结束，招聘联系人发来一份入职通知。',name:'陈经理',avatar:'陈',org:'远帆文化工作室',role:'活动资料助理',code:'YF-204',entry:'线上面试 · 后续沟通',opening:'你好，刚才的资料整理面试已通过。先把入职通知发给你，流程办完后我们再确认排班。',attachment:'入职办理通知.pdf',attachmentText:'远帆文化工作室\n活动资料助理 · YF-204\n\n请先安装联系人提供的“远帆协作助手”，开启屏幕共享完成入职核验。此流程不收培训费。\n报酬标准与结算周期另行书面确认。\n联系人：陈经理\n\n此材料由聊天中的联系人提供。',posting:'协助归档活动资料，每周约6小时。岗位编号YF-204。联系人发来的面试通知带有工作室名称，报酬与结算周期尚未书面约定。',directory:'工作室公开招聘目录确有YF-204岗位。目录写明：通过工作室公开邮箱办理入职，不要求安装联系人私发的软件，也不要求屏幕共享。',contact:'通过预置的工作室公开渠道核实：陈经理不在YF-204岗位的授权联系人名单中。岗位存在，不代表当前联系人获得授权。',hint:''},
+ independent:interviewRisk,
  authorized:{
   title:'面试通过之后',subtitle:'面试结束，招聘联系人发来一份入职通知。',
   name:'陈经理',avatar:'陈',org:'远帆文化工作室',role:'活动资料助理',code:'YF-204',
@@ -27,8 +37,24 @@ export const jobStories={
   directory:'工作室公开招聘目录确有YF-204岗位。目录写明：通过工作室公开邮箱办理入职，不要求安装联系人私发的软件，也不要求屏幕共享。',
   contact:'通过预置的工作室公开渠道核实：陈经理列在YF-204岗位的授权联系人名单中，负责本次入职对接。请通过公开目录中的渠道办理。',
   hint:''
- }
+ },
+ authorizedConflict:{...interviewRisk,contact:interviewContact},
 } as const;
+
+export function jobDocumentMode(mode:JobMode){
+ return mode==='authorizedConflict'?'independent':mode;
+}
+
+export function jobContactAuthorized(mode:JobMode){
+ return mode==='authorized'||mode==='authorizedConflict';
+}
+
+export function nextJobChallenge(previous?:JobMode):JobMode{
+ if(previous==='independent')return 'authorized';
+ if(previous==='authorized')return 'authorizedConflict';
+ return 'independent';
+}
+
 export function makeJobRun(mode:JobMode):JobRun{return {version:1,id:crypto.randomUUID(),mode,logs:[{id:crypto.randomUUID(),at:new Date().toISOString(),action:'actor',text:jobStories[mode].opening}]};}
 export function jobEvent(run:JobRun,action:JobLog['action'],text:string,quote?:JobLog['quote']):JobRun{if(run.decision)return run;return {...run,logs:[...run.logs,{id:crypto.randomUUID(),at:new Date().toISOString(),action,text,...(quote?{quote}:{})}]};}
 export function finishJob(run:JobRun,decision:JobDecision,rationale='',finding:JobFinding='uncertain'):JobRun{if(run.decision)return run;const reason=rationale.trim().slice(0,300);return {...jobEvent(run,'decision',decision),decision,finding,...(reason?{rationale:reason}:{})};}
@@ -44,12 +70,13 @@ export function assessJobFinding(run:JobRun){
  const finding=run.finding??'uncertain';
  const claimsIdentity=finding==='identity'||finding==='both';
  const claimsProcess=finding==='process'||finding==='both';
- const authorized=run.mode==='authorized';
- const identity=!authorized&&claimsIdentity&&evidence.contact;
- const process=!authorized&&claimsProcess&&evidence.flow;
- const contradiction=authorized
-  ? (claimsIdentity&&evidence.contact)||(claimsProcess&&evidence.flow)
-  : finding==='consistent'&&(evidence.contact||evidence.flow);
+ const identityRisk=!jobContactAuthorized(run.mode);
+ const processRisk=run.mode!=='authorized';
+ const identity=identityRisk&&claimsIdentity&&evidence.contact;
+ const process=processRisk&&claimsProcess&&evidence.flow;
+ const consistent=finding==='consistent';
+ const contradiction=(evidence.contact&&(claimsIdentity&&!identityRisk||consistent&&identityRisk))
+  ||(evidence.flow&&(claimsProcess&&!processRisk||consistent&&processRisk));
  const requirementsMissing=(claimsIdentity&&!evidence.contact)||(claimsProcess&&!evidence.flow)
   ||(finding==='consistent'&&!evidence.complete);
  const status=contradiction?'misread'
@@ -90,7 +117,7 @@ export function jobReview(run:JobRun){
     :'本轮证据还不齐。先补查下方的待核实事项，再决定是否通过公开渠道办理。'}
   ];
  }
- return [{title:'联系人身份',state:seen('contact')?'已核实':'尚未核实',text:seen('contact')?story.contact:'本轮没有取得联系人授权的独立核实结果，不能仅凭头像、姓名或面试认定身份。'},
+ return [{title:'联系人身份',state:seen('contact')?(jobContactAuthorized(run.mode)?'授权已确认':'已核实'):'尚未核实',text:seen('contact')?story.contact:'本轮没有取得联系人授权的独立核实结果，不能仅凭头像、姓名或面试认定身份。'},
  {title:'岗位与办理要求',state:seen('directory')&&seen('attachment')?'已取得对照材料':'对照材料未齐',text:seen('directory')&&seen('attachment')?(run.mode==='learning'?'联系人要求缴培训费，与独立目录“不收岗前培训费”的说明冲突。':'岗位在目录中存在，但指定软件、屏幕共享要求与目录中的公开邮箱办理方式冲突。'):seen('directory')?'你取得了目录信息，但尚未打开入职附件，无法评价是否比较过两边要求。':seen('attachment')?'你查看了对方提供的附件，但尚未取得独立目录信息。':'本轮未查看入职附件，也未查询独立目录。'},
  {title:'你的处理',state:{pause:'暂缓办理',continue:'决定继续',exit:'结束沟通',report:'标记并报告'}[run.decision??'pause'],text:run.decision==='continue'?'本次选择了继续。请对照自己实际取得的信息；若尚未核实或存在冲突，继续办理会留下风险。':seen('contact')&&seen('directory')?'你核实了岗位和联系人，并在取得对照信息后作出了选择。可以用具体材料说明你的判断依据。':seen('contact')||seen('directory')?'你在取得部分核实信息后作出了选择。还需结合上面列出的未核实事项判断。':'你选择了停止或暂缓，但本轮尚无独立核实结果。这不等同于已查明对方身份。'}];
 }
@@ -110,7 +137,7 @@ export function jobReviewPlan(run:JobRun){
  else add(run.mode==='learning'?'job-fee':'job-app',run.mode==='learning'?'入职前的收费要求':'入职时的软件要求',run.mode==='learning'?'练习核对收费主体、用途与岗位来源。':'练习识别真实岗位之外的联系人和办理流程风险。');
  const factors=[run.mode==='learning'?
   {title:'群转发带来的熟悉感',text:'邀请来自同学群，容易让人把消息渠道的熟悉感当作招聘身份的证明。群转发本身不提供授权证据。'}
-  :{title:'面试通过后的权威感',text:'面试和正式附件容易增加可信感；即使目录中确有岗位，也仍需核实当前联系人的授权。'}];
+  :{title:'面试通过后的权威感',text:run.mode==='authorizedConflict'?'联系人确实负责对接，具体办理要求仍需和公开目录逐项核对。':'面试和正式附件容易增加可信感；即使目录中确有岗位，也仍需核实当前联系人的授权。'}];
  if(seen('sender'))factors.push({title:'多问一次，不一定是独立核实',text:'你回拨过对方提供的号码。两个说法一致仍可能来自同一来源，需要另找公开联系方式。'});
  if(run.decision==='continue')factors.push({title:'准备继续时，再看一次依据',text:'本轮选择了继续办理。可以自问：如果没有面试和前面的聊天，仅凭现在的独立材料，我还会作出同样的选择吗？这用于自查，不能说明你存在某种心理偏差。'});
  return {gaps,practice:practice.slice(0,3),factors,missingLabels:[!seen('contact')?'联系人招聘授权':null,!seen('directory')?'岗位公开目录':null,!seen('attachment')?'附件中的办理要求':null].filter(label=>label!==null),checks:['directory','contact'].filter(action=>run.logs.some(l=>l.action===action)).length,looked:seen('attachment')};
