@@ -1,9 +1,11 @@
+import {tradeStorySteps,tradeStoryReview,type TradeStoryStep} from './trade-story.ts';
 import {validateContextSelection,type Evidence,type Focus,type ReasonFocus,type ReflectionContext} from './reflection-context.ts';
 import {isReflectionRecord,type ReflectionRecord} from './reflection-types.ts';
 import {getRefundStatus,paymentLabels,readTradeHistory,refundActions,refundLabels,refundRecords,tradeActions,tradeBasisFeedback,tradeBasisLabels,tradeHistoryKey,tradeOutcome,validTradeBasis,validTradeDecision,type TradeDecision,type TradeEvidence,type TradePayment,type TradeRefundStatus,type TradeRun} from './trade-simulation.ts';
 
 export type TradeReviewInput={
  scenario:'delivery'|'refund';
+ storySteps?:TradeStoryStep[];
  actions:TradeEvidence[];
  orderStatus?:TradePayment;
  refundStatus?:TradeRefundStatus;
@@ -20,6 +22,7 @@ export function tradeReviewInput(run:TradeRun):TradeReviewInput|null{
  const {action,finding,basis,reason}=run.decision;
  return {
   scenario:run.scenario??'delivery',
+  ...(run.storySteps?.length?{storySteps:run.storySteps}:{}),
   actions:evidenceKinds.filter(kind=>kind==='screenshot'?run.screenshotViewed:kind==='order'?run.orderViewed:run.afterSaleViewed),
   ...(!run.scenario&&run.orderViewed?{orderStatus:run.payment}:{}),
   ...(run.scenario==='refund'&&run.afterSaleViewed&&run.refundStatus?{refundStatus:run.refundStatus}:{}),
@@ -34,6 +37,7 @@ export function parseTradeReviewInput(value:unknown):TradeReviewInput|null{
  if((v.scenario!=='delivery'&&v.scenario!=='refund')||!Array.isArray(v.actions)||v.actions.length>evidenceKinds.length
   ||new Set(v.actions).size!==v.actions.length||v.actions.some(kind=>!evidenceKinds.includes(kind))
   ||(v.actions.includes('afterSale')&&(v.scenario!=='refund'||!v.actions.includes('order'))))return null;
+ if(v.storySteps!==undefined&&(!Array.isArray(v.storySteps)||new Set(v.storySteps).size!==v.storySteps.length||v.storySteps.some(step=>!tradeStorySteps.includes(step))||v.storySteps.includes('meetingAgreed')&&!v.storySteps.includes('meetingProposed')||v.storySteps.includes('meetingWithdrawn')&&(v.storySteps.includes('meetingProposed')||v.storySteps.includes('meetingAgreed'))||v.scenario==='refund'&&v.storySteps.some(step=>step!=='support')||v.storySteps.includes('support')&&!v.actions.includes(v.scenario==='refund'?'afterSale':'order')))return null;
  const scenario=v.scenario==='refund'?'refund':undefined;
  const hasPaymentStatus=!scenario&&v.actions.includes('order');
  if(hasPaymentStatus?(v.orderStatus!=='paid'&&v.orderStatus!=='unpaid'):v.orderStatus!==undefined)return null;
@@ -44,6 +48,7 @@ export function parseTradeReviewInput(value:unknown):TradeReviewInput|null{
  const report=v.selfReport;
  if(report!==undefined&&(!report||report.id!=='trade-reason'||typeof report.text!=='string'||!report.text.trim()||report.text.length>300))return null;
  return {
+  ...(v.storySteps?.length?{storySteps:v.storySteps}:{}),
   scenario:v.scenario,actions:evidenceKinds.filter(kind=>v.actions.includes(kind)),
   ...(hasPaymentStatus?{orderStatus:v.orderStatus}:{}),
   ...(v.refundStatus?{refundStatus:v.refundStatus}:{}),
@@ -84,11 +89,14 @@ export function tradeReflectionContext(input:TradeReviewInput):ReflectionContext
  if(order)evidence.push({id:'order',title:'本人卖家订单',text:refund?'平台订单显示已取消。退款进度需要从售后详情确认。':`本人订单显示「${paymentLabels[payment!]}」。`});
  if(afterSale)evidence.push({id:'afterSale',title:'平台售后详情',text:`售后记录显示「${refundLabels[status]}」，退回方式为「${refundRecord.destination}」。${refundRecord.note}`});
  if(input.selfReport)evidence.push({id:input.selfReport.id,title:'你保存的判断理由',text:input.selfReport.text});
+ const journey=tradeStoryReview({scenario:refund?'refund':undefined,payment:payment??'paid',refundStatus:input.refundStatus,storySteps:input.storySteps} as TradeRun);
+ if(journey.length)evidence.push({id:'trade-story',title:'沟通与平台后续',text:journey.join('\n')});
  const judgmentIds=['decision',...input.actions,...(input.selfReport?[input.selfReport.id]:[]),...(!verified?['trace']:[])];
  const candidates:Focus[]=[{id:'choice',title:'你的决定依据是什么？',text:basisFeedback?`${outcome.detail} ${basisFeedback}`:outcome.detail,evidenceIds:judgmentIds,skill:'pause'}];
  if(verified)candidates.push({id:'checked',title:`核对过的${source}`,text:refund?refundRecord.note:`你打开了本人订单，核实显示「${paymentLabels[payment!]}」。这才是交付前判断付款状态的依据。`,evidenceIds:[refund?'afterSale':'order'],skill:'independent'});
  else candidates.push({id:'source',title:`还可以核对${source}`,text:refund?'下次可以从「我卖出的」进入订单，再打开售后详情核对进度。':'下次可以从「我卖出的」打开本人订单，核实付款状态后再决定是否交书。',evidenceIds:['trace',...input.actions],skill:'independent'});
  if(screenshot&&verified)candidates.push({id:'conflict',title:'对照买家材料与平台记录',text:refund?`收款码是买家发来的附件。平台售后显示「${refundLabels[status]}」。${refundRecord.note}`:payment==='unpaid'?'买家截图显示「支付成功」，本人订单仍显示「待付款」。这笔订单尚未达到交付条件。':'两份材料都指向已付款。本人订单提供了独立的付款状态。',evidenceIds:['screenshot',refund?'afterSale':'order'],skill:'independent'});
+ if(journey.length)candidates.push({id:'story-journey',title:'你的沟通改变了什么？',text:journey.join(' '),evidenceIds:['trade-story'],skill:'pause'});
  const checked=evidence.filter(item=>input.actions.some(action=>action===item.id)).map(item=>item.title).join('、')
   ||'提交前没有查看聊天附件或平台订单。';
  const cited=basis?tradeBasisLabels[basis]:'本轮没有单独勾选材料。';

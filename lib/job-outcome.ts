@@ -52,5 +52,5 @@ export function jobOutcome(run:JobRun){
   {id:'boundary',title:'守住边界',earned:stopped&&install<0&&(seen('attachment')||seen('contact')||seen('directory')),reason:'查看风险要求或核实材料后停止办理，未点击模拟安装。'},
   {id:'correct',title:'及时纠偏',earned:corrected,reason:'点击模拟安装后，补充独立核实并停止办理；本轮风险记录仍保留。'}
  ];
- return {state,title:copy[state][0],description:copy[state][1],badges,identity,process,install:install>=0,stopped};
+ return {state,title:copy[state][0],description:state==='confirmed'&&run.storySteps?.includes('confirmedTerms')?'你已独立核实授权与办理方式，并在模拟公开渠道确认报酬、结算和排班，等待首份工作资料交接。尚未记录实际出勤或工资结算。':copy[state][1],badges,identity,process,install:install>=0,stopped};
 }

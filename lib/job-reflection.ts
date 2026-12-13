@@ -32,6 +32,7 @@ export function parseJobReviewInput(value:unknown):JobReviewInput|null{
  if(v.finding!==undefined&&(typeof v.finding!=='string'||!Object.hasOwn(jobFindingLabels,v.finding)))return null;
  if(v.storyVersion!==undefined&&(v.storyVersion!==2||v.mode==='learning'))return null;
  if(v.storySteps!==undefined&&(!Array.isArray(v.storySteps)||v.storyVersion!==2||v.storySteps.length>storySteps.length||new Set(v.storySteps).size!==v.storySteps.length||!v.storySteps.every(step=>storySteps.includes(step))))return null;
+ if(v.storySteps?.includes('confirmedTerms')&&(v.mode!=='authorized'||!['terms','schedule','mail'].every(step=>v.storySteps?.includes(step as StoryStep))))return null;
  if(v.storySteps?.includes('schedule')&&!v.storySteps.includes('reschedule'))return null;
  if(v.storySteps?.includes('mail')&&!v.storySteps.includes('channel'))return null;
  if(v.storySteps?.includes('publicFollowup')&&!v.storySteps.includes('mail'))return null;
@@ -78,7 +79,7 @@ function jobDecisionReview(run:JobRun):DecisionReview{
   :!evidence.attachment?'打开入职附件，对照它和岗位公开目录中的办理要求。'
   :basisNotes.length?'提交时，把授权判断对应到名单，把办理流程判断同时对应到公开目录和附件。'
   :trackedConflict?'保留查到的冲突，并通过工作室公开渠道确认下一步。'
-  :'若决定继续，通过公开邮箱确认入职意向，开工前书面确认报酬和结算。';
+  :run.storySteps?.includes('confirmedTerms')?'按已确认条件等待首份工作资料交接；实际工时仍需逐次确认。':'若决定继续，通过公开邮箱确认入职意向，开工前书面确认报酬和结算。';
  return {checked,cited,decision,assessment,next};
 }
 

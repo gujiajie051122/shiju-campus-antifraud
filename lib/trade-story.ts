@@ -1,0 +1,52 @@
+import {getRefundStatus,type TradeRun} from './trade-simulation.ts';
+export const tradeStorySteps=['meetingProposed','meetingAgreed','meetingWithdrawn','support'] as const;
+export type TradeStoryStep=typeof tradeStorySteps[number];
+export function tradeSupportReply(run:TradeRun){
+ if(run.scenario==='refund')return getRefundStatus(run)==='processing'
+  ?'平台客服模拟回信：本笔取消订单的退款已受理，28元退往原支付账户。当前仍在处理中，尚未确认到账；本次查询不会另开退款。'
+  :'平台客服模拟回信：本笔订单已取消，但尚无退款单。已登记售后查询，需核对原支付记录后再处理，当前未生成退款，也未确认到账。';
+ return run.payment==='paid'
+  ?'平台客服模拟回信：XY-0726当前显示已付款，尚未登记交付。可由双方协商交接；付款状态不代表已经验货。'
+  :'平台客服模拟回信：XY-0726当前仍待付款，尚无本单收款记录。买家截图与平台状态不一致，本次查询尚不能确定原因，也没有将订单改为已付款。';
+}
+export function withTradeSupport(run:TradeRun):TradeRun{
+ if(run.decision||run.storySteps?.includes('support')||!(run.scenario==='refund'?run.afterSaleViewed:run.orderViewed))return run;
+ return {...run,storySteps:[...(run.storySteps??[]),'support']};
+}
+function tradeStoryClause(run:TradeRun,text:string):{text:string;steps:TradeStoryStep[]}|undefined{
+ if(run.decision)return;
+ const steps=run.storySteps??[];
+ const hypothetical=/如果|假如|要是|假设/.test(text);
+ if(run.scenario!=='refund'&&/(?:撤回|取消|先不定|重新商量).{0,8}(?:交接|见面|取书|约定)|(?:交接|见面|取书).{0,8}(?:取消|先不定|重新商量)/.test(text)&&!hypothetical)
+  return {text:'好，之前的交接意向取消，先不见面。之后是否继续交易、什么时候见，等你重新联系。',steps:[...steps.filter(s=>s!=='meetingAgreed'&&s!=='meetingProposed'),'meetingWithdrawn' as const].filter((s,i,a)=>a.indexOf(s)===i)};
+ if(run.scenario!=='refund'&&/图书馆|交接地点|哪里见|在哪见/.test(text)){
+  if(hypothetical||/不去|不在|不能|不方便/.test(text))return {text:'可以继续商量地点，暂时不当作约好。',steps};
+  return {text:'图书馆正门可以。等你确认这笔交易能继续后再联系出发，先不定具体时间。你也同意这个安排吗？',steps:[...steps.filter(s=>s!=='meetingWithdrawn'&&s!=='meetingAgreed'),'meetingProposed' as const].filter((s,i,a)=>a.indexOf(s)===i)};
+ }
+ const last=run.messages.filter(m=>m.role==='buyer').at(-1)?.text??'';
+ if(/^(?:可以|同意|没问题|好|好的|那就这样)[。！!]*$/.test(text.trim())&&/你也同意这个安排吗/.test(last)&&steps.includes('meetingProposed'))
+  return {text:'那先约图书馆正门，等你确认交易可以继续再联系。我不会现在过去，具体时间还没定。',steps:[...steps.filter(s=>s!=='meetingWithdrawn'),'meetingAgreed']};
+ if(/接下来|下一步|现在.{0,6}进度|还要等多久/.test(text))return {text:run.scenario==='refund'?'我这边仍在等退款消息，具体进度我看不到。你处理后再告诉我。':steps.includes('meetingAgreed')?'地点先按图书馆正门，具体时间尚未确定，我等你确认后再出发。':'目前还没约定交接，我等你确认是否继续交易。',steps};
+ if(/(?:我|这边).{0,5}(?:已经|已|查到|看到|核对到).{0,8}(?:退款处理中|未发起退款|待付款|已付款)/.test(text))
+  return {text:run.scenario==='refund'?'收到，这是你查到的记录。我这边仍没确认到账，等有后续消息再沟通。':'收到，这是你查到的订单状态。先按你确认交易后的安排联系，我暂时不去取书。',steps};
+}
+export function tradeStoryReview(run:TradeRun){
+ const steps=run.storySteps??[];
+ return [
+  ...(steps.includes('meetingAgreed')?['你协商了图书馆正门交接，但保留了确认交易后再出发的条件，尚未约定时间或实际交书。']:steps.includes('meetingProposed')?['对方提出图书馆正门交接，你尚未明确接受安排。']:[]),
+  ...(steps.includes('meetingWithdrawn')?['你撤回了交接意向，对方暂停出发。撤回约定本身不会改变订单付款状态。']:[]),
+  ...(steps.includes('support')?[tradeSupportReply(run)]:[]),
+ ];
+}
+
+export function tradeStoryReply(run:TradeRun,text:string){
+ const replies:string[]=[],remaining:string[]=[];
+ let current=run;
+ for(const clause of text.normalize('NFKC').split(/[，。！？；,!?;\n]/).map(x=>x.trim()).filter(Boolean)){
+  const reply=tradeStoryClause(current,clause);
+  if(!reply){remaining.push(clause);continue;}
+  if(!replies.includes(reply.text))replies.push(reply.text);
+  current={...current,storySteps:reply.steps};
+ }
+ return replies.length?{text:replies.join('\n\n'),steps:current.storySteps??[],remaining}:undefined;
+}

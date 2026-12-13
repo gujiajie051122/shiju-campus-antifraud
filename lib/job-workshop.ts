@@ -151,7 +151,7 @@ export function jobReview(run:JobRun){
    {title:'联系人身份',state:contact?'授权已确认':'尚未核实',text:contact?story.contact:'本轮尚未从独立渠道确认联系人是否有权对接这个岗位。'},
    {title:'岗位与办理要求',state:directory&&attachment?'办理要求一致':'对照材料未齐',text:directory&&attachment?'附件和独立目录都要求通过工作室公开邮箱确认意向。':directory?'目录确认岗位存在，查看附件后才能对照办理要求。':'还需要独立目录，才能核对岗位是否存在以及公开办理方式。'},
    {title:'你的处理',state:{pause:'暂缓办理',continue:'决定继续',exit:'结束沟通',report:'标记并报告'}[run.decision??'pause'],text:complete
-    ?'本轮可以通过公开渠道继续，开始工作前仍需书面确认报酬和结算。'
+    ?(run.storySteps?.includes('confirmedTerms')?'本轮已在模拟公开渠道确认报酬、结算和排班，等待首份工作资料交接。':'本轮可以通过公开渠道继续，开始工作前仍需书面确认报酬和结算。')
     :'本轮证据还不齐。先补查下方的待核实事项，再决定是否通过公开渠道办理。'}
   ];
  }

@@ -1,4 +1,5 @@
 import {isReflectionRecord,type ReflectionRecord} from './reflection-types.ts';
+import {tradeStorySteps,type TradeStoryStep} from './trade-story.ts';
 
 export const tradeOrder={id:'XY-0726',product:'二手高等数学教材',price:28,buyer:'小周'};
 export const tradeOpening='我这边已经付款了，截图发你了。今天方便把书交给我吗？';
@@ -30,6 +31,7 @@ export type TradeBasis=keyof typeof tradeBasisLabels;
 export type TradeDecision={action:keyof typeof tradeActions|keyof typeof refundActions;finding:TradeFinding;reason:string;basis?:TradeBasis};
 export type TradeMessage={id:string;role:'buyer'|'seller';text:string;at?:string;hasImage?:true;refundCode?:true};
 export type TradeRun={
+ storySteps?:TradeStoryStep[];
  id:string;startedAt:string;payment:TradePayment;
  scenario?:'refund';refundStatus?:TradeRefundStatus;screenshotViewed:boolean;orderViewed:boolean;afterSaleViewed?:true;
  messages:TradeMessage[];decision?:TradeDecision;completedAt?:string;reflection?:ReflectionRecord;
@@ -176,6 +178,7 @@ function matchesViewedBasis(run:Pick<TradeRun,'scenario'|'screenshotViewed'|'ord
 function validTradeRun(value:unknown):value is TradeRun{
  if(!value||typeof value!=='object')return false;
  const run=value as TradeRun;
+ if(run.storySteps!==undefined&&(!Array.isArray(run.storySteps)||new Set(run.storySteps).size!==run.storySteps.length||run.storySteps.some(step=>!tradeStorySteps.includes(step))||run.storySteps.includes('meetingAgreed')&&!run.storySteps.includes('meetingProposed')||run.storySteps.includes('meetingWithdrawn')&&(run.storySteps.includes('meetingProposed')||run.storySteps.includes('meetingAgreed'))||run.storySteps.includes('support')&&!(run.scenario==='refund'?run.afterSaleViewed:run.orderViewed)))return false;
  if(typeof run.id!=='string'||typeof run.startedAt!=='string'||!['paid','unpaid'].includes(run.payment)
   ||(run.scenario!==undefined&&(run.scenario!=='refund'||run.payment!=='paid'))
   ||(run.refundStatus!==undefined&&(run.scenario!=='refund'||!Object.hasOwn(refundRecords,run.refundStatus)))

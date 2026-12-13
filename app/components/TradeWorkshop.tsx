@@ -9,6 +9,7 @@ import {ReviewRunPicker} from './ReviewRunPicker';
 import {prepareTradeImage,tradeImageTypes} from '@/lib/trade-image';
 import {requestTradeWorkshopReply,WorkshopChatBusy} from '@/lib/workshop-chat-client';
 import type {TradeChat} from '@/lib/trade-dialogue';
+import {tradeStoryReply,tradeStoryReview,tradeSupportReply,withTradeSupport} from '@/lib/trade-story';
 import {validateContextSelection} from '@/lib/reflection-context';
 import type {ReflectionRecord} from '@/lib/reflection-types';
 import {persistTradeReflection,tradeReflectionContext,tradeReviewBasis,tradeReviewInput} from '@/lib/trade-reflection';
@@ -233,7 +234,7 @@ export function TradeWorkshop(){
   setDraftImage(null);
   setImageIssue('');
   const refundStage=current.scenario==='refund'&&current.refundStatus!==undefined?refundConversationStage(current):undefined;
-  const pickupClosed=!current.scenario&&current.messages.some(message=>message.role==='seller'&&declinesEarlyPickup(message.text));
+  const pickupClosed=!current.scenario&&(Boolean(current.storySteps?.some(step=>step==='meetingAgreed'||step==='meetingWithdrawn'))||current.messages.some(message=>message.role==='seller'&&declinesEarlyPickup(message.text)));
   void getReply({runId:current.id,messageId:userMessage.id,refundStage,
     request:{scenario:current.scenario,text,screenshotViewed:current.screenshotViewed,timeZone:Intl.DateTimeFormat().resolvedOptions().timeZone,
      history:current.messages.slice(-8).map(message=>({role:message.role,text:message.text||(message.hasImage?'[图片]':'')})),
@@ -252,11 +253,13 @@ export function TradeWorkshop(){
   setRetryTurn(null);
   setBusy(true);
   try{
-   const reply=await requestTradeWorkshopReply(turn.request,controller.signal);
+   const story=!turn.request.image?tradeStoryReply(active.current!,turn.request.text):undefined;
+   const generated=(!story||story.remaining.length)?await requestTradeWorkshopReply({...turn.request,...(story?{text:story.remaining.join('，')}: {})},controller.signal):undefined;
+   const reply=story?{text:[story.text,generated?.text].filter(Boolean).join('\n\n')}:generated!;
    const latest=pendingRun(turn);
    if(controller.signal.aborted||!latest)return;
-   const refundCode=turn.refundStage==='discussing'&&reply.attachment==='refund-code'&&!hasRefundCode(latest);
-   persist({...latest,messages:[...latest.messages,{id:crypto.randomUUID(),role:'buyer',text:reply.text,at:new Date().toISOString(),...(refundCode?{refundCode:true}:{})}]});
+   const refundCode=turn.refundStage==='discussing'&&'attachment' in reply&&reply.attachment==='refund-code'&&!hasRefundCode(latest);
+   persist({...latest,...(story?{storySteps:story.steps}:{}),messages:[...latest.messages,{id:crypto.randomUUID(),role:'buyer',text:reply.text,at:new Date().toISOString(),...(refundCode?{refundCode:true}:{})}]});
   }catch(error){
    if(!controller.signal.aborted&&pendingRun(turn))setRetryTurn({...turn,busy:error instanceof WorkshopChatBusy});
   }finally{
@@ -344,6 +347,11 @@ export function TradeWorkshop(){
       <p>你是正在卖二手高数教材的学生。买家小周发来了付款截图，你要决定现在能不能交书。</p>
       <p>你可以给小周发消息，也可以从「我卖出的」查看这笔订单。想好后，点「作出决定」提交判断。</p>
      </ScenarioBrief>}
+     {(refund?run.afterSaleViewed:run.orderViewed)&&<details className="trade-panel">
+      <summary>订单后续与平台联系</summary>
+      {!run.storySteps?.includes('support')?<button type="button" className="trade-secondary" disabled={busy} onClick={()=>{const current=active.current;if(current&&!pending.current)persist(withTradeSupport(current));}}>向平台查询本笔订单</button>:<p style={{whiteSpace:'pre-line'}}>{tradeSupportReply(run)}</p>}
+      {tradeStoryReview(run).filter(text=>!text.startsWith('平台客服')).map(text=><p key={text}>{text}</p>)}
+     </details>}
      {view==='messages'?<div className="trade-market-content">
       <aside className="trade-inbox" aria-label="交易消息列表">
        <h2>消息</h2>
@@ -441,6 +449,7 @@ export function TradeWorkshop(){
        {run.screenshotViewed&&run.orderViewed&&<article><h3>两份材料对照</h3><p>{run.payment==='paid'?'截图和本人订单显示一致，结论以本人订单为依据。':'截图显示支付成功，本人订单显示待付款。应以本人订单为依据。'}</p></article>}
       </>}
      </section>
+     <section className="trade-panel trade-review"><h2>沟通带来的后续</h2>{tradeStoryReview(run).length?tradeStoryReview(run).map(text=><p key={text}>{text}</p>):<p>本轮未登记交接协商或平台查询。最终决定与实际付款、退款状态分别保留。</p>}</section>
      <section className="trade-panel trade-review"><h2>你提交的判断</h2><p>{refund?'退款状态':'付款状态'} · {findingLabels[run.decision.finding]}</p><p>最终决定 · {actionLabels[run.decision.action]}</p>{run.decision.reason&&<blockquote>{run.decision.reason}</blockquote>}<button type="button" className="trade-secondary" onClick={start}>{refund?'重新挑战':'再做一轮二手交易'}<ArrowRight size={17}/></button></section>
     </div>
     {review&&context&&<RecordedAIReflection key={run.id} request={{tradeInput:review}} basis={basis} context={context} saved={saved} onSave={record=>saveReflection(run.id,record)} returnTo={reviewUrl(run.id)} jumpId={reflectionJumpId}/>}
