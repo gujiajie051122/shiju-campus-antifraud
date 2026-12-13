@@ -11,6 +11,7 @@ import "./job-case.css";
 import "./job-chat.css";
 import "./job-campus.css";
 import "./job-review.css";
+import "./review-picker.css";
 import "./case-home-refined.css";
 import "./case-article.css";
 import "./lesson-reading.css";

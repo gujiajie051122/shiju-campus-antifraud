@@ -72,6 +72,16 @@
 .job-ai-reflection .job-section-kicker{display:flex;align-items:center;gap:7px}.job-ai-badge{font-size:12px;padding:6px 10px;background:#eaf0e8;color:#3f5a3b;border-radius:4px}
 .job-ai-reflection small{display:block;font-size:12px;line-height:1.8;color:#64716e;margin-top:10px}
 .job-ai-focus,.job-ai-factor{border-top:1px solid #dce2e5;padding:18px 0 6px;margin-top:16px}
+.job-ai-decision { margin-top: 16px; }
+.job-ai-decision dl { margin: 0 0 16px; border-block: 1px solid #dce2e5; }
+.job-ai-decision dl > div { display: grid; grid-template-columns: minmax(6em, 8.5em) 1fr; gap: 12px; padding-block: 8px; font-size: 13px; line-height: 1.65; }
+.job-ai-decision dl > div + div { border-top: 1px solid #edf0f2; }
+.job-ai-decision dt { color: #47545c; font-weight: 600; }
+.job-ai-decision dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.job-ai-decision h3 { margin: 12px 0 0; }
+.job-ai-decision h3 + p { margin-top: 4px; }
+.job-ai-reason blockquote { margin: 8px 0; padding: 4px 12px; border-left: 2px solid #899bac; color: #354a5c; font-size: 14px; overflow-wrap: anywhere; }
+@media (max-width: 480px) { .job-ai-decision dl > div { grid-template-columns: 6em 1fr; gap: 8px; } }
 .job-ai-reflection details{font-size:12px;margin-top:12px}.job-ai-reflection summary{cursor:pointer;color:#5d624a;min-height:30px}.job-ai-evidence{padding:8px 12px;border-left:2px solid #a0ad92;margin:10px 0}.job-ai-evidence p{font-size:12px;white-space:pre-wrap}
 .job-ai-generate{border-top:1px solid #dce2e5;padding-top:18px;margin-top:18px}.job-ai-generate label{display:flex;align-items:flex-start;gap:9px;font-size:13px;line-height:1.8;cursor:pointer}.job-ai-generate input{accent-color:#52664b;margin-top:5px;flex-shrink:0}
 .job-ai-generate-button{display:flex;align-items:center;gap:8px;background:#27343c;color:#fff;border-radius:4px;padding:12px 18px;margin-top:15px;min-height:44px}.job-ai-generate-button:disabled{opacity:.5;cursor:not-allowed}
@@ -148,7 +158,7 @@
   background: #fff;
   padding: 23px 24px;
 }
-.job-result-banner:is(.job-result-risk,.job-result-premature,.job-result-misread,.job-result-undecided,.job-result-report-unsubstantiated) {
+.job-result-banner:is(.job-result-risk,.job-result-premature,.job-result-misread,.job-result-undecided,.job-result-basis-incomplete,.job-result-stopped-basis-incomplete,.job-result-report-unsubstantiated) {
   --result-accent: #8b481b;
   --result-wash: #fbefe3;
 }
@@ -227,6 +237,9 @@
 .job-basis-list blockquote span { color: var(--report-blue); font-size: 12px; font-weight: 660; }
 .job-basis-list blockquote p { margin: 3px 0 0; white-space: pre-wrap; }
 .job-judgment-summary { margin: 0 20px 17px; padding: 13px 14px; border: 1px solid var(--report-line); border-radius: 5px; }
+.job-cited-evidence details { margin-top: 7px; border-top: 1px solid var(--report-line); }
+.job-cited-evidence summary { padding: 7px 0; color: var(--report-blue); cursor: pointer; }
+.job-cited-evidence details p { white-space: pre-wrap; overflow-wrap: anywhere; }
 .job-judgment-summary ul,
 .job-review-refined .job-action-notes ul { margin: 7px 0 0; padding-left: 1.15em; font-size: 14px; color: var(--report-text); line-height: 1.7; }
 

@@ -1,19 +1,23 @@
 "use client";
 
 import {Fragment,useCallback,useEffect,useRef,useState,type FormEvent,type ReactNode} from 'react';
-import {ArrowLeft,ArrowRight,ChevronRight,ImageIcon,MessageSquare,Package,Paperclip,Send,ShieldCheck,Store,X} from 'lucide-react';
+import {ArrowDown,ArrowLeft,ArrowRight,ChevronRight,ImageIcon,MessageSquare,Package,Paperclip,Send,ShieldCheck,Store,X} from 'lucide-react';
 import {SiteNav} from './SiteNav';
 import {ScenarioBrief} from './ScenarioBrief';
-import {RecordedAIReflection} from './JobAIReflection';
+import {RecordedAIReflection,recordedReflectionStatus} from './JobAIReflection';
+import {ReviewRunPicker} from './ReviewRunPicker';
 import {prepareTradeImage,tradeImageTypes} from '@/lib/trade-image';
+import {requestTradeWorkshopReply,WorkshopChatBusy} from '@/lib/workshop-chat-client';
+import type {TradeChat} from '@/lib/trade-dialogue';
 import {validateContextSelection} from '@/lib/reflection-context';
 import type {ReflectionRecord} from '@/lib/reflection-types';
 import {persistTradeReflection,tradeReflectionContext,tradeReviewBasis,tradeReviewInput} from '@/lib/trade-reflection';
-import {declinesEarlyPickup,finishTrade,getRefundStatus,hasRefundCode,newTradeRun,paymentLabels,readTradeHistory,refundActions,refundConversationStage,refundLabels,refundOrder,refundRecords,refundTask,saveTradeRun,tradeActions,tradeHistoryKey,tradeOrder,tradeOutcome,viewTradeEvidence,type TradeDecision,type TradeEvidence,type TradeFinding,type TradeMessage,type TradeRefundStatus,type TradeRun} from '@/lib/trade-simulation';
+import {declinesEarlyPickup,finishTrade,getRefundStatus,hasRefundCode,newTradeRun,paymentLabels,readTradeHistory,refundActions,refundConversationStage,refundLabels,refundOrder,refundRecords,refundTask,saveTradeRun,tradeActions,tradeBasisFeedback,tradeBasisLabels,tradeHistoryKey,tradeOrder,tradeOutcome,viewTradeEvidence,type RefundStage,type TradeBasis,type TradeDecision,type TradeEvidence,type TradeFinding,type TradeMessage,type TradeRefundStatus,type TradeRun} from '@/lib/trade-simulation';
 
 const receiptSource='/documents/trade-buyer-payment.webp';
 const refundCodeSource='/documents/trade-refund-cash-code.png';
 const refundAvatarSource='/design/trade-buyer-chen.webp';
+const reflectionJumpId='trade-ai-reflection';
 const paymentAmount=`¥${tradeOrder.price.toFixed(2)}`;
 const refundAmount=`¥${refundOrder.price.toFixed(2)}`;
 const panelTitles={receipt:'付款截图',order:'订单详情',afterSale:'售后详情',decision:'作出决定',sentImage:'我发送的图片'};
@@ -21,6 +25,7 @@ const actionLabels={...tradeActions,...refundActions};
 const findingLabels={...paymentLabels,...refundLabels};
 type TradePanel=keyof typeof panelTitles;
 type TradeView='messages'|'orders'|'order'|'afterSale';
+type PendingTradeReply={runId:string;messageId:string;request:TradeChat;refundStage?:RefundStage};
 
 function reviewUrl(id:string){
  return '/simulation/trade?run='+encodeURIComponent(id);
@@ -94,6 +99,7 @@ export function TradeWorkshop(){
  const [storageIssue,setStorageIssue]=useState('');
  const [selectedAction,setSelectedAction]=useState<TradeDecision['action']|''>('');
  const [finding,setFinding]=useState<TradeFinding>('unknown');
+ const [selectedBasis,setSelectedBasis]=useState<TradeBasis|''>('');
  const [reason,setReason]=useState('');
  const [draft,setDraft]=useState('');
  const [draftImage,setDraftImage]=useState<string|null>(null);
@@ -101,7 +107,7 @@ export function TradeWorkshop(){
  const [preparingImage,setPreparingImage]=useState(false);
  const [sentImages,setSentImages]=useState<Record<string,string>>({});
  const [openedImage,setOpenedImage]=useState<string|null>(null);
- const [replyStatus,setReplyStatus]=useState('');
+ const [retryTurn,setRetryTurn]=useState<(PendingTradeReply&{busy:boolean})|null>(null);
  const [busy,setBusy]=useState(false);
  const [panel,setPanel]=useState<TradePanel|null>(null);
  const [view,setView]=useState<TradeView>('messages');
@@ -164,6 +170,7 @@ export function TradeWorkshop(){
   setRun(next);
   setSelectedAction('');
   setFinding('unknown');
+  setSelectedBasis('');
   setReason('');
   setDraft('');
   imageSelection.current=null;
@@ -172,7 +179,7 @@ export function TradeWorkshop(){
   setPreparingImage(false);
   setSentImages({});
   setOpenedImage(null);
-  setReplyStatus('');
+  setRetryTurn(null);
   setBusy(false);
   setPanel(null);
   setView('messages');
@@ -213,7 +220,7 @@ export function TradeWorkshop(){
   }
  }
 
- async function send(event:FormEvent){
+ function send(event:FormEvent){
   event.preventDefault();
   const current=active.current;
   const text=draft.trim();
@@ -225,28 +232,33 @@ export function TradeWorkshop(){
   setDraft('');
   setDraftImage(null);
   setImageIssue('');
-  setReplyStatus('');
-  setBusy(true);
-  const controller=new AbortController();
-  pending.current=controller;
   const refundStage=current.scenario==='refund'&&current.refundStatus!==undefined?refundConversationStage(current):undefined;
   const pickupClosed=!current.scenario&&current.messages.some(message=>message.role==='seller'&&declinesEarlyPickup(message.text));
-  try{
-   const response=await fetch(image?'/api/dialogue?attachment=image':'/api/dialogue',{
-    method:'POST',headers:{'Content-Type':'application/json'},signal:AbortSignal.any([controller.signal,AbortSignal.timeout(22000)]),
-    body:JSON.stringify({tradeWorkshop:true,scenario:current.scenario,text,screenshotViewed:current.screenshotViewed,
+  void getReply({runId:current.id,messageId:userMessage.id,refundStage,
+    request:{scenario:current.scenario,text,screenshotViewed:current.screenshotViewed,timeZone:Intl.DateTimeFormat().resolvedOptions().timeZone,
      history:current.messages.slice(-8).map(message=>({role:message.role,text:message.text||(message.hasImage?'[图片]':'')})),
-     ...(refundStage?{refundStage}:{}),...(pickupClosed?{pickupClosed:true}:{}),...(image?{image}:{})}),
-   });
-   const data:unknown=await response.json();
-   const reply=data as {reply?:unknown;attachment?:unknown}|null;
-   if(!response.ok||typeof reply?.reply!=='string'||!reply.reply.trim()||reply.reply.length>180)throw Error('无效回复');
-   const latest=active.current;
-   if(controller.signal.aborted||latest?.id!==current.id||latest.decision)return;
-   const refundCode=refundStage==='discussing'&&reply.attachment==='refund-code'&&!hasRefundCode(latest);
-   persist({...latest,messages:[...latest.messages,{id:crypto.randomUUID(),role:'buyer',text:reply.reply,at:new Date().toISOString(),...(refundCode?{refundCode:true}:{})}]});
-  }catch{
-   if(!controller.signal.aborted)setReplyStatus(image?'暂未收到回复。可以重新发送图片。':'买家暂时无法回复，仍可查阅材料并提交判断。');
+     ...(refundStage?{refundStage}:{}),...(pickupClosed?{pickupClosed:true}:{}),...(image?{image}:{})}});
+ }
+
+ function pendingRun(turn:PendingTradeReply){
+  const current=active.current;
+  return current?.id===turn.runId&&!current.decision&&current.messages.at(-1)?.id===turn.messageId?current:null;
+ }
+
+ async function getReply(turn:PendingTradeReply){
+  if(pending.current||!pendingRun(turn))return;
+  const controller=new AbortController();
+  pending.current=controller;
+  setRetryTurn(null);
+  setBusy(true);
+  try{
+   const reply=await requestTradeWorkshopReply(turn.request,controller.signal);
+   const latest=pendingRun(turn);
+   if(controller.signal.aborted||!latest)return;
+   const refundCode=turn.refundStage==='discussing'&&reply.attachment==='refund-code'&&!hasRefundCode(latest);
+   persist({...latest,messages:[...latest.messages,{id:crypto.randomUUID(),role:'buyer',text:reply.text,at:new Date().toISOString(),...(refundCode?{refundCode:true}:{})}]});
+  }catch(error){
+   if(!controller.signal.aborted&&pendingRun(turn))setRetryTurn({...turn,busy:error instanceof WorkshopChatBusy});
   }finally{
    if(pending.current===controller){pending.current=null;setBusy(false);}
   }
@@ -254,14 +266,16 @@ export function TradeWorkshop(){
 
  function submit(event:FormEvent){
   event.preventDefault();
-  if(!active.current||!selectedAction)return;
-  const completed=finishTrade(active.current,{action:selectedAction,finding,reason});
+  const current=active.current;
+  if(!current||current.decision||!selectedAction||(!current.scenario&&!selectedBasis))return;
+  const completed=finishTrade(current,{action:selectedAction,finding,reason,...(!current.scenario&&selectedBasis?{basis:selectedBasis}:{})});
   if(!completed.decision)return;
   pending.current?.abort();
   pending.current=null;
   imageSelection.current=null;
   setPreparingImage(false);
   setDraftImage(null);
+  setRetryTurn(null);
   setBusy(false);
   if(persist(completed)){
    window.history.replaceState(window.history.state,'',reviewUrl(completed.id));
@@ -299,6 +313,7 @@ export function TradeWorkshop(){
  const saved=context&&reflection?.basis===basis&&validateContextSelection(reflection.selection,context)?reflection:undefined;
  const lastMessage=run?.messages.at(-1);
  const refund=run?.scenario==='refund';
+ const decisionBasis=run?.decision?.basis;
  const refundStatus=run?getRefundStatus(run):'processing';
  const refundRecord=refundRecords[refundStatus];
  const canUseRefundCode=Boolean(run&&hasRefundCode(run));
@@ -310,8 +325,9 @@ export function TradeWorkshop(){
  const attachmentTitle=refund?'收款码':'付款截图';
  const backUrl='/simulation?scenario=trade'+(refund?'&mode=independent':'');
  return <div className="trade-module">
-  <SiteNav active="/simulation"/>
+  <SiteNav active={run?.decision?'/review':'/simulation'}/>
   <main className="trade-main">
+   {run?.decision&&<ReviewRunPicker scenario="trade" id={run.id}/>}
    <div className="trade-topline"><a className="trade-back" href={historyOnly?'/records?tab=runs':backUrl}><ArrowLeft size={16}/>{historyOnly?'学习记录':'情境选择'}</a>{run&&!run.decision&&<span className="trade-simulation-label">教学模拟 · {refund?'独立挑战':'引导演练'}</span>}</div>
    {storageIssue&&<p className="trade-notice" role="status">{storageIssue}</p>}
    {run&&!run.decision&&<>
@@ -376,7 +392,7 @@ export function TradeWorkshop(){
        </div>
        {preparingImage&&<p role="status">正在处理图片…</p>}
        {imageIssue&&<p role="status">{imageIssue}</p>}
-       {replyStatus&&<p role="status">{replyStatus}</p>}
+       {retryTurn&&<p className="workshop-chat-retry" role="status">{retryTurn.busy?'会话暂忙。':'会话连接中断。'}<button type="button" onClick={()=>void getReply(retryTurn)}>{retryTurn.busy?'再试一次':'重新连接'}</button></p>}
       </form>
       </section>
      </div>:<section className="trade-orders" aria-label="本人卖家订单">
@@ -400,7 +416,19 @@ export function TradeWorkshop(){
      </section>}
     </section>
    </>}
-   {run?.decision&&outcome&&<><header className="trade-review-heading"><span><ShieldCheck size={18}/>{refund?'独立挑战':'引导演练'} · 本轮复盘</span><h1>{outcome.title}</h1><p>{outcome.detail}</p></header>
+   {run?.decision&&outcome&&<><header className="trade-review-heading"><span><ShieldCheck size={18}/>{refund?'独立挑战':'引导演练'} · 本轮复盘</span><h1>{outcome.title}</h1><p>{outcome.detail}</p>
+    {review&&context&&<div className="trade-reflection-entry">
+     <a className="trade-primary" href={'#'+reflectionJumpId}>{saved?'查看 AI 复盘':'前往 AI 复盘'}<ArrowDown size={16} aria-hidden="true"/></a>
+     <span aria-live="polite">{recordedReflectionStatus(saved)}</span>
+    </div>}
+    {decisionBasis&&<section className="trade-basis-review" aria-label="判断依据反馈">
+     <div><h2>你选的依据 · {tradeBasisLabels[decisionBasis]}</h2><p>{tradeBasisFeedback(decisionBasis,run.orderViewed?run.payment:undefined,run.decision.action)}</p></div>
+     {(run.screenshotViewed||run.orderViewed)&&<div className="trade-basis-links">
+      {run.screenshotViewed&&<button type="button" className="trade-inline" onClick={()=>openEvidence('screenshot')}>对照付款截图</button>}
+      {run.orderViewed&&<button type="button" className="trade-inline" onClick={()=>openEvidence('order')}>对照本人订单</button>}
+     </div>}
+    </section>}
+   </header>
     <div className="trade-columns">
      <section className="trade-panel trade-review"><h2>本轮看到了什么</h2>
       {refund?<>
@@ -413,9 +441,9 @@ export function TradeWorkshop(){
        {run.screenshotViewed&&run.orderViewed&&<article><h3>两份材料对照</h3><p>{run.payment==='paid'?'截图和本人订单显示一致，结论以本人订单为依据。':'截图显示支付成功，本人订单显示待付款。应以本人订单为依据。'}</p></article>}
       </>}
      </section>
-     <section className="trade-panel trade-review"><h2>你提交的判断</h2><p>{refund?'退款状态':'付款状态'} · {findingLabels[run.decision.finding]}</p><p>最终决定 · {actionLabels[run.decision.action]}</p>{run.decision.reason&&<blockquote>{run.decision.reason}</blockquote>}<button type="button" className="trade-primary" onClick={start}>{refund?'重新挑战':'再做一轮二手交易'}<ArrowRight size={17}/></button></section>
+     <section className="trade-panel trade-review"><h2>你提交的判断</h2><p>{refund?'退款状态':'付款状态'} · {findingLabels[run.decision.finding]}</p><p>最终决定 · {actionLabels[run.decision.action]}</p>{run.decision.reason&&<blockquote>{run.decision.reason}</blockquote>}<button type="button" className="trade-secondary" onClick={start}>{refund?'重新挑战':'再做一轮二手交易'}<ArrowRight size={17}/></button></section>
     </div>
-    {review&&context&&<RecordedAIReflection key={run.id} request={{tradeInput:review}} basis={basis} context={context} saved={saved} onSave={record=>saveReflection(run.id,record)} returnTo={reviewUrl(run.id)}/>}
+    {review&&context&&<RecordedAIReflection key={run.id} request={{tradeInput:review}} basis={basis} context={context} saved={saved} onSave={record=>saveReflection(run.id,record)} returnTo={reviewUrl(run.id)} jumpId={reflectionJumpId}/>}
    </>}
    {panel&&run&&<TradeDialog title={panel==='receipt'?attachmentTitle:panelTitles[panel]} onClose={()=>setPanel(null)}>
     {panel==='receipt'&&(refund?<figure className="trade-collection-code">
@@ -439,9 +467,15 @@ export function TradeWorkshop(){
      <label htmlFor="trade-finding">{refund?'你认为这笔退款当前是什么状态？':'你认为这笔订单当前是什么状态？'}</label>
      <select id="trade-finding" value={finding} onChange={event=>setFinding(event.target.value as TradeFinding)}>{Object.entries(refund?refundLabels:paymentLabels).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select>
      <fieldset><legend>你打算怎么处理？</legend>{Object.entries(refund?refundActions:tradeActions).filter(([key])=>key!=='transfer'||canUseRefundCode).map(([key,label])=><label key={key}><input type="radio" name="trade-action" value={key} checked={selectedAction===key} onChange={()=>setSelectedAction(key as TradeDecision['action'])}/>{label}</label>)}</fieldset>
-     <label htmlFor="trade-reason">判断依据（选填）</label>
-     <textarea id="trade-reason" value={reason} onChange={event=>setReason(event.target.value)} maxLength={300} rows={3} placeholder="写下你参考的材料"/>
-     <div className="trade-decision-actions"><button type="button" className="trade-secondary" onClick={()=>setPanel(null)}>继续核实</button><button className="trade-primary" disabled={!selectedAction}>提交并查看复盘<ArrowRight size={16}/></button></div>
+     {!refund&&<fieldset>
+      <legend>你主要依据哪份材料？</legend>
+      {run.screenshotViewed&&<label><input required type="radio" name="trade-basis" checked={selectedBasis==='screenshot'} onChange={()=>setSelectedBasis('screenshot')}/>{tradeBasisLabels.screenshot}</label>}
+      {run.orderViewed&&<label><input required type="radio" name="trade-basis" checked={selectedBasis==='order'} onChange={()=>setSelectedBasis('order')}/>{tradeBasisLabels.order}</label>}
+      <label><input required type="radio" name="trade-basis" checked={selectedBasis==='insufficient'} onChange={()=>setSelectedBasis('insufficient')}/>{tradeBasisLabels.insufficient}</label>
+     </fieldset>}
+     <label htmlFor="trade-reason">补充理由（选填）</label>
+     <textarea id="trade-reason" value={reason} onChange={event=>setReason(event.target.value)} maxLength={300} rows={3} placeholder="哪条信息影响了你的决定？"/>
+     <div className="trade-decision-actions"><button type="button" className="trade-secondary" onClick={()=>setPanel(null)}>继续核实</button><button className="trade-primary" disabled={!selectedAction||(!refund&&!selectedBasis)}>提交并查看复盘<ArrowRight size={16}/></button></div>
     </form>}
    </TradeDialog>}
    {loaded&&(!run||run.decision)&&<section id="trade-history" className="trade-history" aria-label="二手交易记录">

@@ -30,14 +30,15 @@ export function topicPicture(topic:string) {
 }
 
 function VideoCard({video}:{video:VideoCourse}) {
-  return <a className="library-course" href={video.url} target="_blank" rel="noreferrer">
+  const directVideo="watchUrl" in video;
+  return <a className="library-course" href={directVideo?video.watchUrl:video.url} target="_blank" rel="noreferrer">
     <div className="library-cover">
       <img src={video.poster} alt={video.title+"原视频封面"} loading="lazy" referrerPolicy="no-referrer"/>
       <span>{video.format}<Play size={13}/></span>
     </div>
     <small>{video.topic}</small>
     <h3>{video.title}</h3>
-    <p>{video.source} · 原站观看 · 不计入已读<ArrowUpRight size={14}/></p>
+    <p>{video.source} · {directVideo?"直达视频":"原站观看"} · 不计入已读<ArrowUpRight size={14}/></p>
   </a>;
 }
 

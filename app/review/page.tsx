@@ -1,3 +1,3 @@
 import Workspace from '../Workspace';
-import {JobWorkshop} from '../components/JobWorkshop';
-export default function Page(){return <JobWorkshop reviewOnly fallback={<Workspace initialSection="review"/>}/>;}
+import {ReviewEntry} from '../components/ReviewEntry';
+export default function Page(){return <ReviewEntry fallback={<Workspace initialSection="review"/>}/>;}

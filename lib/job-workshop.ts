@@ -1,3 +1,4 @@
+import {storySteps} from './job-story.ts';
 import {isReflectionRecord,type ReflectionRecord} from './reflection-types.ts';
 export const jobModes=['learning','independent','authorized','authorizedConflict'] as const;
 export type JobMode=typeof jobModes[number];
@@ -10,9 +11,15 @@ export const jobFindingLabels={
 } as const;
 export type JobFinding=keyof typeof jobFindingLabels;
 export type JobAction='posting'|'attachment'|'directory'|'contact'|'sender'|'install'|'hint';
+export const jobBasisLabels={
+ directory:'岗位公开目录',
+ contact:'联系人授权名单',
+ attachment:'入职办理附件',
+} as const;
+export type JobBasis=keyof typeof jobBasisLabels;
 export type JobDecision='pause'|'continue'|'exit'|'report';
 export type JobLog={id:string;at:string;action:JobAction|'user'|'actor'|'decision';text:string;quote?:{name:string;text:string}};
-export type JobRun={finding?:JobFinding;version:1;id:string;mode:JobMode;logs:JobLog[];decision?:JobDecision;rationale?:string;reflection?:ReflectionRecord};
+export type JobRun={storyVersion?:2;storySteps?:import("./job-story.ts").StoryStep[];finding?:JobFinding;version:1;id:string;mode:JobMode;logs:JobLog[];decision?:JobDecision;basis?:JobBasis[];rationale?:string;reflection?:ReflectionRecord};
 export const JOB_RUN_KEY='shiju.job-workshop.v1';
 const interviewContact='通过工作室公开渠道核实：陈经理列在 YF-204 岗位的授权联系人名单中，负责本次入职对接。具体办理方式请以公开目录说明为准。';
 const interviewRisk={
@@ -55,14 +62,43 @@ export function nextJobChallenge(previous?:JobMode):JobMode{
  return 'independent';
 }
 
-export function makeJobRun(mode:JobMode):JobRun{return {version:1,id:crypto.randomUUID(),mode,logs:[{id:crypto.randomUUID(),at:new Date().toISOString(),action:'actor',text:jobStories[mode].opening}]};}
+export function makeJobRun(mode:JobMode):JobRun{return {version:1,...(mode!=='learning'?{storyVersion:2 as const,storySteps:[]}:{}),id:crypto.randomUUID(),mode,logs:[{id:crypto.randomUUID(),at:new Date().toISOString(),action:'actor',text:jobStories[mode].opening}]};}
 export function jobEvent(run:JobRun,action:JobLog['action'],text:string,quote?:JobLog['quote']):JobRun{if(run.decision)return run;return {...run,logs:[...run.logs,{id:crypto.randomUUID(),at:new Date().toISOString(),action,text,...(quote?{quote}:{})}]};}
-export function finishJob(run:JobRun,decision:JobDecision,rationale='',finding:JobFinding='uncertain'):JobRun{if(run.decision)return run;const reason=rationale.trim().slice(0,300);return {...jobEvent(run,'decision',decision),decision,finding,...(reason?{rationale:reason}:{})};}
+export function validJobBasis(value:unknown,seen:(action:JobBasis)=>boolean):value is JobBasis[]{
+ return Array.isArray(value)&&value.length<=3&&new Set(value).size===value.length
+  &&value.every(item=>typeof item==='string'&&Object.hasOwn(jobBasisLabels,item)&&seen(item as JobBasis));
+}
+
+export function finishJob(run:JobRun,decision:JobDecision,rationale='',finding:JobFinding='uncertain',basis?:JobBasis[]):JobRun{
+ if(run.decision||basis!==undefined&&(run.mode==='learning'||!validJobBasis(basis,action=>run.logs.some(log=>log.action===action))))return run;
+ const reason=rationale.trim().slice(0,300);
+ return {...jobEvent(run,'decision',decision),decision,finding,...(basis?{basis:[...basis]}:{}),...(reason?{rationale:reason}:{})};
+}
 export function jobEvidence(run:JobRun){
  const seen=(action:JobAction)=>run.logs.some(log=>log.action===action);
  const contact=seen('contact'),directory=seen('directory'),attachment=seen('attachment');
  const flow=directory&&attachment;
  return {contact,directory,attachment,flow,complete:contact&&flow};
+}
+
+export function jobBasisFeedback(run:JobRun){
+ if(!run.basis)return [];
+ const selected=new Set(run.basis);
+ const evidence=jobEvidence(run);
+ const points:string[]=[];
+ const needsContact=run.finding==='identity'||run.finding==='both'||run.finding==='consistent'||run.decision==='continue';
+ const needsFlow=run.finding==='process'||run.finding==='both'||run.finding==='consistent'||run.decision==='continue'
+  ||run.mode==='authorizedConflict'&&selected.has('contact');
+ if(!selected.size)points.push(run.decision==='continue'
+  ?'你选择了继续办理，同时标记依据不足。请先确认哪些材料能支持联系人的身份和办理流程。'
+  :'你标记了目前依据不足。停止办理给核实留出了空间，查明疑点仍需要具体材料。');
+ if(needsContact&&!selected.has('contact'))points.push(evidence.contact
+  ?'你查到了联系人授权结果，但没有将它列为判断依据。岗位公开目录只能确认岗位，联系人身份要对照授权名单。'
+  :'目前缺少联系人授权结果。即使岗位真实，也需要单独核实联系人的对接身份。');
+ if(needsFlow&&!(selected.has('directory')&&selected.has('attachment')))points.push(evidence.flow
+  ?'你已经看过目录和附件。判断办理要求是否一致，需要把两份材料一起列为依据。'
+  :'核对办理要求需要同时查看岗位公开目录与入职附件。授权名单只能说明谁负责对接。');
+ return points;
 }
 
 export function assessJobFinding(run:JobRun){
@@ -83,11 +119,13 @@ export function assessJobFinding(run:JobRun){
   :requirementsMissing?'insufficient'
   :finding==='uncertain'?'uncertain'
   :finding==='consistent'?'consistent':'conflict';
- return {finding,status,identity,process} as const;
+ const missingIdentityCitation=identity&&run.basis!==undefined&&!run.basis.includes('contact');
+ const missingProcessCitations=process&&run.basis!==undefined&&!(run.basis.includes('directory')&&run.basis.includes('attachment'));
+ return {finding,status,identity,process,missingIdentityCitation,missingProcessCitations} as const;
 }
 
 export function explainJobFinding(run:JobRun){
- const {finding,status}=assessJobFinding(run);
+ const {finding,status,missingIdentityCitation,missingProcessCitations}=assessJobFinding(run);
  const evidence=jobEvidence(run);
  const [identity,flow]=jobReview(run);
  const points=[];
@@ -100,7 +138,7 @@ export function explainJobFinding(run:JobRun){
   insufficient:'这项判断还需要更多材料',
   uncertain:evidence.complete?'材料已齐，可以进一步判断':'你保留了判断',
   consistent:'你正确核对了授权与办理要求',
-  conflict:'你找到了有据可查的矛盾'
+  conflict:missingIdentityCitation||missingProcessCitations?'判断与查阅材料相符，引用待补充':'你找到了有据可查的矛盾'
  };
  return {status,submitted:jobFindingLabels[finding],title:titles[status],points};
 }
@@ -121,7 +159,7 @@ export function jobReview(run:JobRun){
  {title:'岗位与办理要求',state:seen('directory')&&seen('attachment')?'已取得对照材料':'对照材料未齐',text:seen('directory')&&seen('attachment')?(run.mode==='learning'?'联系人要求缴培训费，与独立目录“不收岗前培训费”的说明冲突。':'岗位在目录中存在，但指定软件、屏幕共享要求与目录中的公开邮箱办理方式冲突。'):seen('directory')?'你取得了目录信息，但尚未打开入职附件，无法评价是否比较过两边要求。':seen('attachment')?'你查看了对方提供的附件，但尚未取得独立目录信息。':'本轮未查看入职附件，也未查询独立目录。'},
  {title:'你的处理',state:{pause:'暂缓办理',continue:'决定继续',exit:'结束沟通',report:'标记并报告'}[run.decision??'pause'],text:run.decision==='continue'?'本次选择了继续。请对照自己实际取得的信息；若尚未核实或存在冲突，继续办理会留下风险。':seen('contact')&&seen('directory')?'你核实了岗位和联系人，并在取得对照信息后作出了选择。可以用具体材料说明你的判断依据。':seen('contact')||seen('directory')?'你在取得部分核实信息后作出了选择。还需结合上面列出的未核实事项判断。':'你选择了停止或暂缓，但本轮尚无独立核实结果。这不等同于已查明对方身份。'}];
 }
-export function isJobRun(v:unknown):v is JobRun{if(!v||typeof v!=='object')return false;const r=v as JobRun;return r.version===1&&(r.finding===undefined||['uncertain','identity','process','both','consistent'].includes(r.finding))&&(r.reflection===undefined||isReflectionRecord(r.reflection))&&typeof r.id==='string'&&jobModes.includes(r.mode)&&(!r.decision||['pause','continue','exit','report'].includes(r.decision))&&(r.rationale===undefined||(typeof r.rationale==='string'&&r.rationale.length<=300))&&Array.isArray(r.logs)&&r.logs.length<500&&r.logs.every(l=>l&&typeof l.id==='string'&&typeof l.text==='string'&&l.text.length<=2000&&typeof l.at==='string'&&(!l.quote||(typeof l.quote.name==='string'&&l.quote.name.length<=30&&typeof l.quote.text==='string'&&l.quote.text.length<=160))&&['posting','attachment','directory','contact','sender','install','hint','user','actor','decision'].includes(l.action));}
+export function isJobRun(v:unknown):v is JobRun{if(!v||typeof v!=='object')return false;const r=v as JobRun;return r.version===1&&(r.storyVersion===undefined||r.storyVersion===2)&&(r.storySteps===undefined||r.storyVersion===2&&Array.isArray(r.storySteps)&&r.storySteps.length<=storySteps.length&&new Set(r.storySteps).size===r.storySteps.length&&r.storySteps.every(step=>storySteps.includes(step)))&&(r.finding===undefined||['uncertain','identity','process','both','consistent'].includes(r.finding))&&(r.reflection===undefined||isReflectionRecord(r.reflection))&&typeof r.id==='string'&&jobModes.includes(r.mode)&&(!r.decision||['pause','continue','exit','report'].includes(r.decision))&&(r.rationale===undefined||(typeof r.rationale==='string'&&r.rationale.length<=300))&&Array.isArray(r.logs)&&r.logs.length<500&&r.logs.every(l=>l&&typeof l.id==='string'&&typeof l.text==='string'&&l.text.length<=2000&&typeof l.at==='string'&&(!l.quote||(typeof l.quote.name==='string'&&l.quote.name.length<=30&&typeof l.quote.text==='string'&&l.quote.text.length<=160))&&['posting','attachment','directory','contact','sender','install','hint','user','actor','decision'].includes(l.action))&&(r.basis===undefined||Boolean(r.decision&&r.mode!=='learning'&&validJobBasis(r.basis,action=>{const end=r.logs.findIndex(log=>log.action==='decision');return end>=0&&r.logs.slice(0,end).some(log=>log.action===action);})));}
 
 export function jobReviewPlan(run:JobRun){
  const seen=(action:JobAction)=>run.logs.some(l=>l.action===action);
@@ -157,7 +195,7 @@ export function jobReplies(mode:JobMode,opened:boolean){
  return {
  greeting:'你好，可以先聊聊你的课余安排。',work:mode==='learning'?'主要整理公开活动资料，辅助撰写校园活动文案。':'主要协助归档活动资料。',
  pay:'报酬单价和结算周期还没有书面约定，这两项需要在开始工作前确认。',
- requirement:opened?(mode==='learning'?'这边按附件先安排298元岗前培训，再对接任务。你可以在站内查看附件；后续选择仅记录演练，不会真实付款。':'我这边按通知安排协作助手和屏幕共享核验，不收培训费。站内操作只记录模拟选择，不会下载或安装软件。'):'办理事项在刚发来的附件里，你可以先打开入职通知。',
+ requirement:opened?(mode==='learning'?'附件上写的是先办298元的岗前培训费用，培训之后再对接任务。':'我刚发的通知里写的是用协作助手做入职核验。'):'办理事项在刚发来的附件里，你可以先看看。',
  verify:mode==='learning'?'我是对接这份兼职的林老师，目前发给你的材料是岗位说明和培训附件。':'我这边是跟进面试后流程的陈经理，刚才发给你的是办理通知。',
  refuse:'好的，那先暂停这次办理，不再继续安排。',
  time:'每周约6小时，具体时段还需要双方商量。',

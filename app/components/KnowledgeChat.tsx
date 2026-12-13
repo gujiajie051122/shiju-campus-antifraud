@@ -3,6 +3,7 @@ import {useEffect,useRef,useState} from "react";
 import {learningQuestionTopics as topics, learningQuestionDescriptions as descriptions} from "@/lib/learning-question-topics";
 import {ArrowRight,ArrowUpRight,Loader2,Square,Plus,BookOpen,MessageCircle} from "lucide-react";
 import type {KnowledgeAnswer,KnowledgeTurn} from "@/lib/knowledge-answer";
+import {knowledgeChunks} from "@/lib/knowledge";
 type Exchange={id:number;question:string;answer:KnowledgeAnswer};
 export function KnowledgeChat({initialQuestion=""}:{initialQuestion?:string}){
  const [draft,setDraft]=useState(initialQuestion),[exchanges,setExchanges]=useState<Exchange[]>([]),[pending,setPending]=useState(""),[error,setError]=useState("");
@@ -15,7 +16,13 @@ export function KnowledgeChat({initialQuestion=""}:{initialQuestion?:string}){
  async function ask(question=draft){
   if(pending||!question.trim())return;const q=question.trim();setDraft("");setPending(q);setError("");const token=++epoch.current,ctl=new AbortController();controller.current=ctl;
   const history:KnowledgeTurn[]=exchanges.slice(-3).flatMap(e=>[{role:"user" as const,content:e.question},{role:"assistant" as const,content:e.answer.points.map(p=>p.text).join("\n").slice(0,2400)||e.answer.message||"资料不足"}]);
-  try{const r=await fetch("/api/knowledge",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({question:q,history}),signal:AbortSignal.any([ctl.signal,AbortSignal.timeout(26000)])});const data=await r.json() as KnowledgeAnswer&{error?:string};if(!r.ok)throw Error(data.error||"答疑暂未完成");if(token===epoch.current)setExchanges(v=>[...v.slice(-19),{id:token,question:q,answer:data}]);}
+  try{
+   const r=await fetch("/api/knowledge",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({question:q,history}),signal:AbortSignal.any([ctl.signal,AbortSignal.timeout(26000)])});
+   const data=await r.json() as KnowledgeAnswer&{error?:string};
+   if(!r.ok)throw Error(data.error||"答疑暂未完成");
+   const sources=data.sources.map(item=>knowledgeChunks.find(chunk=>chunk.id===item.id)??item);
+   if(token===epoch.current)setExchanges(v=>[...v.slice(-19),{id:token,question:q,answer:{...data,sources}}]);
+  }
   catch(e){if(token===epoch.current){setDraft(q);setError(e instanceof Error&&e.name==="TimeoutError"?"等待超时，问题已保留，请重试。":"答疑暂未完成，问题已保留，请重试。");}}
   finally{if(token===epoch.current)setPending("");}
  }

@@ -1,3 +1,4 @@
+.job-conversation .job-modal-backdrop:has(.job-judgment-modal) { padding-bottom: 82px; }
 .job-conversation .job-modal-backdrop .job-modal.job-judgment-modal {
   --judgment-ink: #202f40;
   --judgment-muted: #536477;
@@ -7,7 +8,7 @@
   flex-direction: column;
   width: min(100%, 688px);
   max-width: none;
-  max-height: calc(100dvh - 44px);
+  max-height: calc(100dvh - 104px);
   padding: 0;
   overflow: hidden;
   border: 1px solid var(--judgment-line);
@@ -64,7 +65,7 @@
 .job-judgment-footer button[type=submit]:not(:disabled):hover { background: #173e63; }
 .job-judgment-footer button[type=submit]:disabled { opacity: 1; border-color: #dce4eb; background: #dce4eb; color: #526375; }
 @media(max-width:700px) {
-  .job-conversation .job-modal-backdrop .job-modal.job-judgment-modal { max-height: calc(100dvh - 24px); }
+  .job-conversation .job-modal-backdrop .job-modal.job-judgment-modal { max-height: calc(100dvh - 94px); }
   .job-judgment-header, .job-judgment-body, .job-judgment-footer { padding-left: 14px; }
   .job-judgment-body, .job-judgment-footer { padding-right: 14px; }
   .job-judgment-field :is(select,textarea) { font-size: 16px; }
@@ -75,3 +76,9 @@
   .job-judgment-footer { flex-wrap: wrap; justify-content: flex-end; }
   .job-judgment-footer p { width: 100%; }
 }
+.job-judgment-basis { min-width: 0; margin: 0; padding: 0; border: 0; }
+.job-judgment-basis legend { padding: 0; font-weight: 650; }
+.job-judgment-basis legend span { margin-left: 5px; font-size: .78em; font-weight: 400; }
+.job-judgment-basis-options { display: flex; flex-wrap: wrap; gap: 6px 9px; margin-top: 8px; }
+.job-judgment-basis-options label { display: flex; align-items: center; gap: 6px; min-height: 36px; padding: 4px 8px; border: 1px solid #d9dfe5; border-radius: 5px; cursor: pointer; }
+.job-judgment-basis-options label:has(:checked) { background: #eef3f7; border-color: #577488; }

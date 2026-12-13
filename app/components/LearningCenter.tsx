@@ -8,6 +8,7 @@ import {IllustratedLesson} from "./IllustratedLesson";
 import {SiteNav} from "./SiteNav";
 import {KnowledgeChat} from "./KnowledgeChat";
 import {lessons,learningKey,readLearning,type LearningProgress} from "@/lib/learning";
+import {practiceBank} from "@/lib/practice-bank";
 
 type Tab="courses"|"quiz"|"ask";
 type LearningLocation={reading:boolean;quizScope:string;tab:Tab;lessonId:string};
@@ -17,7 +18,7 @@ function readLocation():LearningLocation {
   const requestedTab=params.get("tab"),requestedLesson=params.get("lesson"),requestedScope=params.get("scope");
   const tab=requestedTab==="ask"||requestedTab==="quiz"?requestedTab:"courses";
   const lesson=lessons.find(item=>item.id===requestedLesson);
-  const quizScope=tab==="quiz"&&requestedScope&&(requestedScope==="wrong"||lessons.some(item=>item.id===requestedScope))?requestedScope:"";
+  const quizScope=tab==="quiz"&&requestedScope&&(requestedScope==="wrong"||lessons.some(item=>item.id===requestedScope)||practiceBank.some(item=>item.id===requestedScope))?requestedScope:"";
   return {tab,reading:tab==="courses"&&Boolean(lesson),lessonId:lesson?.id??"jobs",quizScope};
 }
 function readSavedLearning():{progress:LearningProgress;error:string} {
@@ -46,6 +47,7 @@ function LearningCenterContent(){
     try{localStorage.setItem(learningKey,JSON.stringify(next));}
     catch{error="浏览器未能保存记录，本次进度仅在当前页面保留。";}
     setSaved({progress:next,error});
+    return !error;
   }
 
   function chooseTab(t:Tab,scope=t==="quiz"?quizScope:""){

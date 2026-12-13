@@ -1,11 +1,13 @@
 "use client";
 import {ArrowLeft, ArrowRight, Check, ChevronDown, ClipboardList, MessageSquare, ShieldCheck} from "lucide-react";
+import {jobStoryReview} from '@/lib/job-story';
 import {jobOutcome} from "@/lib/job-outcome";
 import {jobReviewBasis, jobReviewInput} from "@/lib/job-reflection";
 import type {ReflectionRecord} from "@/lib/reflection-types";
-import {explainJobFinding, jobActionLabels, jobReview, jobReviewPlan, jobStories, nextJobChallenge, type JobMode, type JobRun} from "@/lib/job-workshop";
+import {explainJobFinding, jobActionLabels, jobBasisFeedback, jobBasisLabels, jobReview, jobReviewPlan, jobStories, nextJobChallenge, type JobMode, type JobRun} from "@/lib/job-workshop";
 import {JobAIReflection} from "./JobAIReflection";
 import {SiteNav} from "./SiteNav";
+import {ReviewRunPicker} from "./ReviewRunPicker";
 
 export function JobReview({run, onStart, onSaveReflection}: {
   run: JobRun;
@@ -16,6 +18,7 @@ export function JobReview({run, onStart, onSaveReflection}: {
   const outcome = jobOutcome(run);
   const earned = outcome.badges.filter(badge => badge.earned);
   const judgment = explainJobFinding(run);
+  const basisNotes = jobBasisFeedback(run);
   const story = jobStories[run.mode];
   const guided = run.mode === "learning";
   const decision = {pause:"暂缓办理", continue:"继续办理", exit:"结束沟通", report:"标记并报告"}[run.decision ?? "pause"];
@@ -33,6 +36,7 @@ export function JobReview({run, onStart, onSaveReflection}: {
   return <div className="job-module job-review-page job-review-refined">
     <SiteNav active="/review"/>
     <main className="job-report">
+      <ReviewRunPicker scenario="job" id={run.id}/>
       <header className="job-report-heading">
         <div>
           <span className="job-report-context">求职兼职 <span aria-hidden="true">/</span> {guided ? "引导演练" : "独立挑战"}</span>
@@ -59,6 +63,7 @@ export function JobReview({run, onStart, onSaveReflection}: {
 
       <div className="job-report-layout">
         <section className="job-report-content" aria-label="判断复盘">
+          {jobStoryReview(run).length>0&&<section className="job-report-panel" aria-label="本轮剧情回顾"><header className="job-panel-heading"><h2>你的选择如何影响后续</h2></header>{jobStoryReview(run).map(item=><article key={item.title}><h3>{item.title}</h3><p>{item.text}</p></article>)}</section>}
           <section className="job-basis-ledger job-report-panel">
             <header className="job-panel-heading"><h2>判断依据</h2></header>
             <div className="job-basis-list">
@@ -78,6 +83,14 @@ export function JobReview({run, onStart, onSaveReflection}: {
                 ? <ul>{judgment.points.map(point => <li key={point}>{point}</li>)}</ul>
                 : <p>本轮取得的独立核实材料有限，可以从下列待核实事项入手。</p>}
             </section>
+            {run.basis&&<section className="job-judgment-summary job-cited-evidence" aria-label="你引用的材料">
+              <h3>你引用的材料</h3>
+              {run.basis.length ? run.basis.map(key=><details key={key}>
+                <summary>{jobBasisLabels[key]}</summary>
+                <p>{run.logs.findLast(log=>log.action===key)?.text}</p>
+              </details>) : <p>目前依据不足</p>}
+              {basisNotes.length>0&&<ul>{basisNotes.map(note=><li key={note}>{note}</li>)}</ul>}
+            </section>}
           </section>
 
           <section className="job-report-panel job-action-notes" aria-label="行动反馈与后续核实">

@@ -60,6 +60,7 @@ export const videoCourses = [
     "topic": "刷单返利",
     "title": "骗局粉碎机：刷单杀鸟盘",
     "url": "https://www.spp.gov.cn/spp/2023lhzq/202303/t20230301_605697.shtml",
+    "watchUrl": "https://www.spp.gov.cn/spp/2023lhzq/202303/605697/files/f00d7440142749d58f14d2773314c467.mp4",
     "poster": "/course-posters/animation-bird.webp",
     "source": "最高人民检察院"
   },
@@ -69,6 +70,7 @@ export const videoCourses = [
     "topic": "交友与AI伪造",
     "title": "骗局粉碎机：爱情杀猪盘",
     "url": "https://www.spp.gov.cn/spp/2023lhzq/202302/t20230228_605700.shtml",
+    "watchUrl": "https://www.spp.gov.cn/spp/2023lhzq/202302/605700/files/75df52f819834653aab6f1a1363734fb.mp4",
     "poster": "/course-posters/animation-pig.webp",
     "source": "最高人民检察院"
   },

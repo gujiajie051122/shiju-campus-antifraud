@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {explainJobFinding,finishJob,jobDocumentMode,jobEvent,jobReview,jobStories,makeJobRun,nextJobChallenge} from '../lib/job-workshop.ts';
+import {explainJobFinding,finishJob,jobBasisFeedback,jobDocumentMode,jobEvent,jobReview,jobStories,makeJobRun,nextJobChallenge} from '../lib/job-workshop.ts';
 import {jobOutcome} from '../lib/job-outcome.ts';
 import {jobReflectionContext,jobReviewInput,matchesJobReviewBasis,parseJobReviewInput} from '../lib/job-reflection.ts';
 import {readJobHistory} from '../lib/job-history.ts';
@@ -12,6 +12,26 @@ function collect(run,...actions){
  return run;
 }
 
+test('cited materials stay separate from viewed materials and are restored for review',()=>{
+ const onlyContact=collect(makeJobRun('authorizedConflict'),'contact');
+ assert.equal(finishJob(onlyContact,'continue','','uncertain',['attachment']),onlyContact);
+ const partial=finishJob(onlyContact,'continue','','uncertain',['contact']);
+ const input=jobReviewInput(partial);
+ assert.deepEqual(parseJobReviewInput(input),input);
+ assert.equal(parseJobReviewInput({...input,basis:['directory']}),null);
+ assert.equal(parseJobReviewInput({...input,basis:['contact','contact']}),null);
+ assert.match(jobReflectionContext(input).candidates[0].text,/授权名单只能说明谁负责对接/);
+ assert.deepEqual(readJobHistory(JSON.stringify({version:1,runs:[partial]}))[0].basis,['contact']);
+ assert.throws(()=>readJobHistory(JSON.stringify({version:1,runs:[{...partial,basis:['attachment']}]})));
+ const complete=collect(makeJobRun('authorized'),'contact','directory','attachment');
+ const chosen=finishJob(complete,'continue','','consistent',['contact']);
+ assert.equal(jobOutcome(chosen).state,'basis-incomplete');
+ assert.match(jobBasisFeedback(chosen).join(' '),/两份材料一起列为依据/);
+ assert.equal(jobOutcome(finishJob(complete,'continue','','consistent',['contact','directory','attachment'])).state,'confirmed');
+ assert.equal(jobOutcome(finishJob(complete,'continue','','consistent')).state,'confirmed');
+ assert.deepEqual(jobReviewInput(finishJob(complete,'pause','','uncertain',[])).basis,[]);
+});
+
 test('the same continuation depends on three independently recorded checks',()=>{
  const initial=makeJobRun('authorized');
  const incomplete=collect(initial,'directory','sender','attachment');
@@ -22,6 +42,21 @@ test('the same continuation depends on three independently recorded checks',()=>
  assert.equal(jobOutcome(finishJob(complete,'continue')).state,'undecided');
  assert.equal(jobOutcome(finishJob(complete,'pause')).state,'stopped');
  assert.equal(jobOutcome(finishJob(complete,'exit','','both')).badges.some(badge=>badge.earned&&badge.id==='identity'),false);
+});
+
+test('job debrief distinguishes the checked, cited and supporting materials',()=>{
+ const partial=collect(makeJobRun('authorized'),'directory');
+ const full=collect(partial,'contact','attachment');
+ const review=(run,finding,basis)=>jobReflectionContext(jobReviewInput(finishJob(run,'continue','',finding,basis))).decisionReview;
+ assert.match(review(partial,'consistent',['directory']).next,/查联系人授权/);
+ const partialCitation=review(full,'consistent',['directory']);
+ assert.match(partialCitation.checked,/授权名单.*入职办理附件/);
+ assert.equal(partialCitation.cited,'岗位公开目录');
+ assert.match(partialCitation.assessment,/已.*看过目录和附件.*一起列为依据/);
+ const supported=review(full,'consistent',['directory','contact','attachment']);
+ assert.equal(supported.decision,'继续办理');
+ assert.match(supported.assessment,/目录确认岗位.*名单确认联系人.*公开邮箱/);
+ assert.match(supported.next,/书面确认报酬和结算/);
 });
 
 test('a submitted judgment must agree with the evidence actually checked',()=>{
@@ -80,11 +115,11 @@ test('an authorized contact can still present conflicting paperwork',()=>{
  assert.deepEqual(readJobHistory(JSON.stringify({version:1,runs:[paused]})),[paused]);
 });
 
-test('an explicit recruitment refusal stays closed after the original message leaves recent history',async()=>{
+test('an explicit conversation exit stays closed after the original message leaves recent history',async()=>{
  const initial=makeJobRun('learning');
  const exploring=jobEvent(initial,'user','如果我拒绝，还能问排班吗？');
  assert.equal(jobChatInput(exploring,'排班怎么定').closed,undefined);
- let declined=jobEvent(exploring,'user','我拒绝继续办理。');
+ let declined=jobEvent(exploring,'user','请结束沟通。');
  for(let index=0;index<8;index++)declined=jobEvent(declined,'actor','好，这一步已经暂停。');
  const input=jobChatInput(declined,'还能回看排班吗？');
  assert.equal(input.closed,true);
@@ -162,4 +197,19 @@ test('normal model answers that reveal or contradict evidence are replaced by a 
  const failed=await generateJobChat(input,model,undefined,async()=>new Response('',{status:503}));
  assert.equal(failed.engine,'rules');
  assert.match(failed.warning,/未完成/);
+});
+
+test('a verified invitation answers the route, fee, and software in one turn',async()=>{
+ const turn={mode:'authorized',opened:true,checks:['directory','contact'],history:[],
+  text:'这次附件写的是公开邮箱，我核对过岗位和联系人了。下一步怎么确认入职？还要交费或者装软件吗？'};
+ const modelAnswer='通过工作室公开邮箱确认入职意向即可。不用交费，也不用装软件。';
+ const generated=await generateJobChat(turn,model,undefined,async(_url,request)=>{
+  const {answerChecklist}=JSON.parse(JSON.parse(request.body).messages[1].content);
+  assert.equal(answerChecklist.length,3);
+  return modelReply(modelAnswer);
+ });
+ assert.deepEqual(generated,{engine:'model',reply:modelAnswer});
+ const missing=await generateJobChat(turn,model,undefined,async()=>modelReply('通过公开邮箱确认。'));
+ assert.equal(missing.engine,'rules');
+ assert.match(missing.reply,/公开邮箱.*不用交费.*不用装软件/);
 });

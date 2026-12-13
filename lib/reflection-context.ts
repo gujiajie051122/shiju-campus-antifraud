@@ -1,5 +1,6 @@
 import type {Session,Decision,Tool} from "./scenario.ts";
 import type {FocusId,FactorId,ReviewSelection} from "./reflection-types.ts";
+import {isReasonFeedback} from "./reflection-types.ts";
 type ActionKind="terms"|"verified"|"sender"|"unmatched"|"decision"|"hint";
 export type ReviewAction={id:string;kind:ActionKind;tool?:Tool;decision?:Decision};
 export type ReviewInput={variant:"R"|"N";actions:ReviewAction[];selfReport?:{id:string;text:string}};
@@ -61,11 +62,23 @@ export function reflectionContext(input:ReviewInput){
  const hypotheses:Factor[]=input.selfReport?(Object.entries(factors) as [Exclude<FactorId,"insufficient">,typeof factors.authority][]).filter(([,f])=>clauses.some(text=>f.pattern.test(text)&&!/(不是|并非|没有|不受|不会|没被|不担心|不觉得|不相信|并不|未受|不着急|不怕|无关|引用|假设|如果|是否|[“”「」？?])/.test(text))).map(([id,f])=>({id,title:f.title,question:f.question,evidenceIds:[input.selfReport!.id],skill:f.skill})):[];
  return {evidence,candidates,hypotheses,usedHints:a.some(x=>x.kind==="hint")};
 }
-export type ReflectionContext=ReturnType<typeof reflectionContext>;
-export function validateContextSelection(value:unknown,c:ReflectionContext):{focusIds:FocusId[];factorId:FactorId}|null{
+export type DecisionReview={checked:string;cited:string;decision:string;assessment:string;next:string};
+export type ReasonFocus={id:string;about:string;text:string;evidenceIds:string[]};
+export type ReflectionContext=ReturnType<typeof reflectionContext>&{
+ decisionReview?:DecisionReview;
+ reason?:{text:string;focuses:ReasonFocus[]};
+};
+export function validateReasonFeedback(value:unknown,context:ReflectionContext){
+ if(!isReasonFeedback(value)||!context.reason?.text.includes(value.quote)
+  ||!context.reason.focuses.some(focus=>focus.id===value.focusId))return undefined;
+ return {focusId:value.focusId,quote:value.quote};
+}
+export function validateContextSelection(value:unknown,c:ReflectionContext):Pick<ReviewSelection,"focusIds"|"factorId"|"reasonFeedback">|null{
  if(!value||typeof value!=="object")return null;const v=value as ReviewSelection;
  if(!Array.isArray(v.focusIds)||!v.focusIds.length||v.focusIds.length>2||new Set(v.focusIds).size!==v.focusIds.length||v.focusIds.some(id=>!c.candidates.some(x=>x.id===id))||!(v.factorId==="insufficient"||c.hypotheses.some(x=>x.id===v.factorId)))return null;
- return {focusIds:v.focusIds,factorId:v.factorId};
+ const reasonFeedback=validateReasonFeedback(v.reasonFeedback,c);
+ if(v.reasonFeedback!==undefined&&!reasonFeedback)return null;
+ return {focusIds:v.focusIds,factorId:v.factorId,...(reasonFeedback?{reasonFeedback}:{})};
 }
 export function validateReviewSelection(value:unknown,input:ReviewInput){return validateContextSelection(value,reflectionContext(input));}
 export const reviewBasis=(input:ReviewInput)=>JSON.stringify(input);

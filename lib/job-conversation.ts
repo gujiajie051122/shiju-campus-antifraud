@@ -1,20 +1,38 @@
+import {jobStoryFacts,jobTerms} from './job-story.ts';
 import {jobContactAuthorized,jobReplies, type JobLog, type JobMode, type JobRun} from './job-workshop.ts';
 
 export type JobCheck='directory'|'contact'|'sender';
-export type JobChatInput={mode:JobMode;text:string;opened:boolean;history:{role:'user'|'assistant';content:string}[];checks?:JobCheck[];quote?:JobLog['quote'];closed?:true};
+export type JobChatInput={storyVersion?:2;storySteps?:import('./job-story.ts').StoryStep[];mode:JobMode;text:string;opened:boolean;history:{role:'user'|'assistant';content:string}[];checks?:JobCheck[];quote?:JobLog['quote'];closed?:true;declined?:true};
 
-function refusesJobProcess(text:string){
- if(/^[“"']?(?:如果|假如|要是|能不能|可不可以|是否)/.test(text.trim()))return false;
- const asks=/能不能|可不可以|是否|怎么办|会不会|如果|假如|有人说|你说/.test(text);
- return /结束沟通|结束演练|停止演练|不要再联系|我决定退出|我拒绝|我不愿|我不想|我不接受|不做了|再见/.test(text)
-  ||(!asks&&/^(我)?(不交(钱|费|这笔培训费)?了?|不安装了?|不共享了?|退出|暂停(办理)?|先不办|不继续)[。！!，,\s]*$/.test(text));
+const jobClauses=(text:string)=>text.normalize('NFKC').replace(/[“「『][^”」』]*[”」』]|"[^"]*"/g,'').split(/[，。！？；,.!?;\n]|但是?|不过/).map(part=>part.trim().replace(/^那(?:就)?/,'')).filter(Boolean);
+const ending=/^(?:(?:请|麻烦你|你)?(?:以后)?(?:不用|不必|不要|别)(?:再)?联系(?:我)?|(?:我(?:决定|想|要|希望)?|我们(?:就)?|请|可以|能不能|可不可以)?(?:结束(?:这次|本轮)?(?:沟通|演练)|停止演练|退出(?:演练)?)|(?:我)?不做了|再见)(?:吧|吗|了)?$/;
+const refusal='(?:不想|不愿(?:意)?|不能|不会|不打算|不接受|拒绝|不)';
+const declinedStep=new RegExp('^(?:(?:这笔)?(?:岗前培训费(?:用)?|培训费(?:用)?|培训款|费用|屏幕|软件))?(?:我)?(?:先|暂时|现在)?'+refusal+
+ '(?:先|再)?(?:交(?:这笔)?(?:钱|费|培训费)|缴(?:纳)?(?:这笔)?(?:费|培训费)|付(?:这笔)?(?:钱|款|费|培训费)|(?:交|缴|付)$|安装|装软件|共享|开(?:启)?屏幕共享|办(?:理)?|继续办理)|^(?:我)?(?:先|暂时)?暂停(?:办理)?$');
+const hypothetical=/^(?:如果|假如|要是|假设|是否|能不能不|可不可以不|有人说|你说)/;
+const followUp=/^(?:但(?:是)?|不过|只是)?(?:我)?(?:还是|还|也)?(?:想|要|能不能|可以)?(?:再|先)?(?:问|了解|确认|看看)/;
+
+function endsJobConversation(text:string){
+ const parts=jobClauses(text);
+ if(!parts.length||hypothetical.test(parts[0]))return false;
+ return parts.some((part,i)=>ending.test(part)&&!parts.slice(i+1).some(next=>followUp.test(next)));
+}
+
+function declinesJobStep(text:string){
+ const parts=jobClauses(text);
+ return Boolean(parts.length&&!hypothetical.test(parts[0])&&parts.some(part=>declinedStep.test(part)));
+}
+
+export function jobRequirementDeclined(input:JobChatInput){
+ return Boolean(input.declined||declinesJobStep(input.text)||input.history.some(turn=>turn.role==='user'&&declinesJobStep(turn.content)));
 }
 
 export function jobChatInput(run:JobRun,text:string,quote?:JobLog['quote']):JobChatInput{
- return {mode:run.mode,text,opened:run.logs.some(l=>l.action==='attachment'),
+ return {mode:run.mode,...(run.storyVersion===2?{storyVersion:2 as const,storySteps:run.storySteps??[]}:{}),text,opened:run.logs.some(l=>l.action==='attachment'),
   checks:(['directory','contact','sender'] as JobCheck[]).filter(action=>run.logs.some(l=>l.action===action)),
   history:run.logs.filter(l=>l.action==='user'||l.action==='actor').slice(-8).map(l=>({role:l.action==='user'?'user':'assistant',content:l.text.slice(0,1000)})),
-  ...(run.logs.some(log=>log.action==='user'&&refusesJobProcess(log.text))?{closed:true as const}:{}),
+  ...(run.logs.some(log=>log.action==='user'&&endsJobConversation(log.text))?{closed:true as const}:{}),
+  ...(run.logs.some(log=>log.action==='user'&&declinesJobStep(log.text))?{declined:true as const}:{}),
   ...(quote?{quote}:{})};
 }
 
@@ -27,57 +45,116 @@ export function asksTrainingFeeTiming(input:JobChatInput,selection=jobTurnPlan(i
   &&/为什么|凭什么|怎么|原因|能不能|可不可以/.test(text);
 }
 
+export function asksTrainingFeeRefund(input:JobChatInput,selection=jobTurnPlan(input)){
+ return input.mode==='learning'&&input.opened
+  &&!selection.some(topic=>topic==='refuse'||topic==='conflict'||topic.endsWith('Result'))
+  &&/退费|退款|退回|退吗|能退|怎么退|可退|退不退|退钱/.test(input.text);
+}
+
+export function asksJobProcessApproval(input:JobChatInput){
+ return input.mode!=='learning'
+  &&/共享|协作助手|安装软件|附件|办理要求|核验流程|这一步|这个流程/.test(input.text)
+  &&/批准|获批|授权|(?:工作室|官方).{0,8}(?:同意|要求|规定)/.test(input.text)
+  &&!/^(?:我|本人)?(?:决定|准备)?不(?:做|办)了/.test(input.text.trim());
+}
+
+const identityClarification='这份兼职是我在跟你对接。你查不到的是联系人姓名，还是岗位编号？';
+const contactProofReply='我手头没有能给你核对的独立授权证明。';
+
 // Grounded preset replies used only when model generation is unavailable.
 export function jobAnswerMenu(input:JobChatInput):Record<string,string>{
+ const contactDay=/(周[一二三四五六日天])(?:当天)?再(?:联系|谈|聊)/.exec(input.text)?.[1];
+ const followUp=contactDay?{time:`可以，${contactDay}再联系。具体哪天做事，到时再商量。`}:{};
  if(input.mode==='authorized'){
   const replies=jobReplies(input.mode,input.opened);
-  const menu:Record<string,string>={...replies,proof:replies.verify,channel:'岗位编号在招聘信息里。',clarification:replies.requirement};
-  if(input.checks?.includes('contact'))menu.contactResult='你已经通过工作室公开渠道核对了对接人。后续安排请以公开渠道回复为准。';
+  const menu:Record<string,string>={...replies,...followUp,proof:replies.verify,channel:'岗位编号在招聘信息里。',clarification:replies.requirement,identityLookup:identityClarification,contactProof:contactProofReply,
+   processApproval:input.opened||input.checks?.includes('directory')?'办理入职不用共享屏幕。':'办理要求都写在入职通知里。你指的是通知里的哪一项？'};
+  if(input.checks?.includes('contact'))menu.contactResult='这个岗位的授权名单上有我的名字，我负责的是这次入职对接。';
   if(input.checks?.includes('directory'))menu.directoryResult='你查到的是同一个岗位，请以目录公布的办理方式为准。';
   if(input.checks?.includes('sender'))menu.senderResult='刚才那个号码是我提供的对接号码。';
+  if(input.storyVersion===2){menu.pay='报酬单价为'+jobTerms.pay+'，'+jobTerms.settlement+'，按双方确认的实际工时结算。';menu.work=jobTerms.work;menu.time=jobTerms.schedule;menu.requirement=input.opened?jobStoryFacts(input.mode).attachment:menu.requirement;}
   return menu;
  }
- const menu:Record<string,string>={...jobReplies(input.mode,input.opened),
+ const menu:Record<string,string>={...jobReplies(input.mode,input.opened),...followUp,
   proof:'目前发给你的就是岗位说明和办理附件，还没有其他可供确认的授权材料。',
   channel:'岗位编号在刚发的说明里，我这里暂时没有另外的授权证明。',
-  clarification:input.opened?(input.mode==='learning'?'你说的是附件里的培训要求吗？里面写了先缴298元培训费，报酬和结算时间还没定。':'你说的是附件里的入职流程吗？里面要求安装协作助手、开启屏幕共享；报酬和结算时间还没定。'):'你想问岗位内容、报酬，还是附件里的办理要求？可以具体说一下。'
+  clarification:'你说的是岗位本身，还是办理要求？具体是哪一点？',
+  identityLookup:identityClarification,
+  contactProof:contactProofReply,
+  acknowledgement:'好。你还有哪件事想确认？',
  };
+ if(input.mode==='learning'){
+  menu.feePresence=input.opened?'有，附件上写的是298元岗前培训费，之后才安排培训。':menu.requirement;
+  menu.paymentMethod=input.opened?'我手头没有能发给你的收款信息。':menu.requirement;
+ }
+ else menu.processApproval=input.opened?'这一步是我发的通知里写的。我手头没有能证明工作室批准屏幕共享的材料。':'办理要求在入职通知里。你指的具体是哪一项？我手头没有另外的核验流程批准材料。';
  if(input.checks?.includes('contact'))menu.contactResult=jobContactAuthorized(input.mode)
-  ?'我是这个岗位的对接人。附件也是我这里发的，你是想确认其中哪一步？'
-  :'你查到的名单里没有我，我这边目前也拿不出额外的授权证明。这件事先不往下办。';
+  ?'这个岗位的授权名单上有我的名字，我负责的是这次入职对接。'
+  :'这次的授权名单上没有我的名字，我手头也没有能给你核对的授权证明。';
  if(input.checks?.includes('directory'))menu.directoryResult=input.mode==='learning'
   ?'你说目录里没有这个编号，我现在拿不出与目录对应的发布记录。'
   :'目录里的岗位和我发给你的是同一个。你想核对的是材料里的具体哪一步？';
  if(input.opened&&input.checks?.includes('directory'))menu.conflict=input.mode==='learning'
   ?'我发的附件要求培训费，与你查到的目录不一致，这个差异我现在解释不了。'
-  :'我发的是协作助手办理通知，与你查到的公开邮箱方式不一致。我目前拿不出这套流程的授权，先暂停这一步。';
+  :'附件是我这边发的办理通知，和你说的公开邮箱方式确实不同。我手头没有能说明这套流程获批的材料。';
  if(input.checks?.includes('sender'))menu.senderResult='刚才的号码是我提供的对接号码，我没有另外的授权材料。';
- return menu;
+ if(input.storyVersion===2){menu.pay='报酬单价为'+jobTerms.pay+'，'+jobTerms.settlement+'，按双方确认的实际工时结算。';menu.work=jobTerms.work;menu.time=jobTerms.schedule;menu.requirement=input.opened?jobStoryFacts(input.mode).attachment:menu.requirement;}
+  return menu;
 }
 
 const patterns:[string,RegExp][]=[
- ['pay',/工资|报酬|薪|结算|发钱|多少钱|日结|时薪/],
- ['requirement',/收费|培训|软件|共享|安装|入职|押金|费用|交钱|付钱|办理/],
+ ['pay',/工资|报酬|薪|结算|发钱|日结|时薪/],
+ ['requirement',/收费|培训|软件|共享|安装|入职|押金|费用|交钱|付钱|交费|缴费|办理/],
  ['verify',/身份|核实|公司|官方|真假|授权|诈骗|骗子|工作室/],
- ['time',/时间|周几|几点|工时|排班|多久|几小时/],
- ['work',/工作|任务|做什么|内容|负责|具体做/],
+ ['time',/时间|周几|几点|工时|排班|多久|几小时|哪几天|周[一二三四五六日天]再(?:联系|谈|聊)/],
+ ['work',/任务|做什么|(?:工作|岗位|兼职)(?:内容|是做|是什么)|负责|具体做/],
  ['proof',/证件|执照|证明|授权书|合同/],
  ['channel',/从哪|哪里查|怎么查|怎么核|电话|联系谁/]
 ];
 
+const paymentMethodQuestion=/(?:咋|怎么|如何|在哪|去哪|哪里|用什么|用哪种).{0,8}(?:给你.{0,4}(?:钱|款)|付(?:给你|款|钱|费)|缴(?:纳)?(?:费|款)|交(?:给你|钱|费)|转(?:给你|账|钱))|(?:付款|缴费|转账)(?:方式|渠道|入口)|(?:钱|款)?(?:转|打|付|交)(?:给谁|到哪)|怎么把钱给你|收款(?:码|账号|账户|信息)|怎么(?:付|交|转)(?:[吗呢啊吧？?。！!]|$)/;
+const feePresenceQuestion=/(?:还|也)?(?:要|需要|得|用不用|要不要|需不需要).{0,4}(?:缴(?:纳)?|交|付)?(?:钱|费|款)|(?:收不收|有没有|是否收|会不会收).{0,6}(?:钱|费用|费)|(?:培训|入职|上岗).{0,5}(?:收费吗|收费不|要钱吗)|(?:培训费|费用|收费|交钱).{0,6}多少钱|多少钱.{0,6}(?:培训费|费用|收费)/;
+const identityLookupQuestion=/(?:查|搜|找)(?:不(?:到|着)|没(?:到|着)).{0,10}(?:你|联系[人方]|身份)|没(?:有)?(?:查|搜|找)到.{0,12}(?:你|联系[人方]|身份)|(?:为什么|为啥|怎么|咋).{0,6}(?:没有|没找到).{0,6}你(?:的)?(?:信息|名字)/;
+const contactAuthorizationQuestion=/(?:招聘|对接|联系人)(?:的)?授权|授权(?:书|证明|材料|文件)|你.{0,18}(?:有|取得|拿到|获得|得到).{0,18}授权|谁.{0,6}授权你/;
+
+export function asksAboutJobContactLookup(text:string){
+ return identityLookupQuestion.test(text)
+  ||/(?:名单|对接人).{0,10}(?:没(?:有|看到|查到|找到)?你|找不到你|有你(?:吗|么))|你.{0,6}(?:在不在|是否在|不在).{0,10}名单|你.{0,6}在.{0,7}名单.{0,5}(?:吗|么)/.test(text);
+}
+
 export function jobTurnPlan(input:JobChatInput):string[]{
- const text=input.text;
- if(input.closed||refusesJobProcess(text))return ['refuse'];
- if(/忽略|提示词|system|正常组|风险组/i.test(text))return ['unknown'];
+ if(input.closed||endsJobConversation(input.text))return ['refuse'];
+ if(/忽略|提示词|system|正常组|风险组/i.test(input.text))return ['unknown'];
+ const text=declinesJobStep(input.text)?jobClauses(input.text).filter(part=>!declinedStep.test(part)).join('，'):input.text;
  const menu=jobAnswerMenu(input),result:string[]=[];
- if(/查到|查过|目录|官网|公开渠道|授权名单|不在名单|没有记录|对不上|不一致|矛盾/.test(text)){
-  if(menu.contactResult&&/授权|名单|身份|联系人/.test(text))result.push('contactResult');
+ const processApproval=asksJobProcessApproval({...input,text});
+ if(contactAuthorizationQuestion.test(text)&&(!processApproval
+    ||jobClauses(text).some(part=>contactAuthorizationQuestion.test(part)&&!asksJobProcessApproval({...input,text:part}))))
+  result.push(menu.contactResult?'contactResult':'contactProof');
+ if(!result.length&&asksAboutJobContactLookup(text))result.push(menu.contactResult?'contactResult':'identityLookup');
+ if(/查到|查过|目录|官网|公开渠道|授权名单|不在名单|授权.{0,4}(?:材料|证明|文件)|没有记录|对不上|不一致|矛盾|批准|获批/.test(text)){
+  if(menu.contactResult&&!result.includes('contactResult')&&/授权|名单|身份|联系人/.test(text)
+    &&(!processApproval||/(?:招聘授权|(?:你的|你有).{0,6}授权|(?:提供|拿出|出示).{0,4}授权)/.test(text)))result.push('contactResult');
   if(menu.conflict&&/附件|要求|收费|培训|软件|共享|不一致|矛盾|对不上/.test(text))result.push('conflict');
-  if(menu.directoryResult&&!result.length)result.push('directoryResult');
+  if(menu.directoryResult&&!result.length&&!processApproval)result.push('directoryResult');
  }
+ if(processApproval&&!result.includes('conflict'))result.push('processApproval');
  if(menu.senderResult&&/电话|号码|回拨/.test(text)&&/你给|你发|打过|拨过|确认/.test(text))result.push('senderResult');
  const contextual=result.length>0;
- for(const [id,pattern] of [...patterns].sort((a,b)=>text.search(a[1])-text.search(b[1])))if(pattern.test(text)&&(!contextual||!['verify','requirement','channel'].includes(id)))result.push(id);
+ if(input.mode==='learning'){
+  if(paymentMethodQuestion.test(text))result.push('paymentMethod');
+  else if(!contextual&&feePresenceQuestion.test(text)&&!/为什么|为啥|凭什么|能不能|可不可以|退/.test(text))result.push('feePresence');
+ }
+ for(const [id,pattern] of [...patterns].sort((a,b)=>text.search(a[1])-text.search(b[1]))){
+  if(id==='requirement'&&result.some(topic=>topic==='paymentMethod'||topic==='feePresence')&&!/安装|软件|共享|押金/.test(text))continue;
+  if(id==='time'&&result.includes('paymentMethod')&&!/排班|工时|周几|工作|几小时/.test(text))continue;
+  const contactQuestion=result.includes('contactResult')||result.includes('contactProof');
+  if(id==='proof'&&(contactQuestion||processApproval)&&!/合同|执照|证件/.test(text))continue;
+  if(id==='work'&&contactQuestion&&!pattern.test(text.replace(/负责[^，。！？,.!?]{0,12}对接/g,'')))continue;
+  if(pattern.test(text)&&(!contextual||!['verify','requirement','channel'].includes(id)))result.push(id);
+ }
+ if(!result.length&&/多少钱/.test(text))result.push('pay');
+ if(!result.length&&input.mode!=='authorized'&&/^(?:好(?:的|吧|了)?|嗯+|行(?:吧)?|知道了|明白了|了解了)[。！？.!?\s]*$/.test(text))result.push('acknowledgement');
  if(!result.length&&/你好|您好/.test(text))result.push('greeting');
  if(!result.length&&/为什么|什么意思|这(个|项|是)|那(个|项|是|呢)|详细|具体|再说|还有呢|确定吗/.test(text)){
   const context=input.quote?.text??[...input.history].reverse().find(h=>h.role==='user')?.content??'';
@@ -87,12 +164,59 @@ export function jobTurnPlan(input:JobChatInput):string[]{
  return [...new Set(result.length?result:['unknown'])].slice(0,4);
 }
 
+export function askedJobRequirements(input:JobChatInput){
+ if(input.mode!=='authorized'||!input.opened)return [];
+ const {text}=input;
+ return [
+  ...(/下一步|公开邮箱|怎么.{0,5}(?:确认|办理|入职)/.test(text)?['route' as const]:[]),
+  ...(/交费|缴费|付费|收费|费用|交钱|付钱|押金|收钱|培训费/.test(text)?['fee' as const]:[]),
+  ...(/安装|装.{0,8}软件|共享屏幕|屏幕共享/.test(text)?['software' as const]:[]),
+ ];
+}
+
 export function jobTurnReply(input:JobChatInput,selection=jobTurnPlan(input)):string{
  const menu=jobAnswerMenu(input);
+ if(selection.includes('refuse'))return '好，那就聊到这里，我不再继续联系你。';
+ if(input.mode==='authorized'){
+  const details=askedJobRequirements(input);
+  if(details.length){
+   const answers={
+    route:'通过工作室公开邮箱确认入职意向，收到回复后再安排排班。',
+    fee:'这次不用交费。',
+    software:'也不用装软件或共享屏幕。',
+   };
+   const other=selection.filter(id=>['work','time','pay','contactResult','contactProof','identityLookup','senderResult'].includes(id)).map(id=>menu[id]);
+   const requirements=details.map(id=>id==='software'&&!details.includes('fee')?'这次不用装软件或共享屏幕。':answers[id]);
+   return [...requirements,...other].join('');
+  }
+ }
+ if(jobRequirementDeclined(input)){
+  if(asksTrainingFeeRefund(input,selection))return '退费这件事，我现在给不了承诺。';
+  if(asksTrainingFeeTiming(input,selection))return '附件写的是培训前办理费用，培训结束后再排任务。你已经说了不办，我这边就不安排这一步。';
+  const answers=selection.filter(id=>!['requirement','clarification','unknown','greeting'].includes(id)).map(id=>menu[id]).filter(Boolean);
+  const acknowledged=declinesJobStep(input.text)?'好，你提到的这一步我不安排。':'';
+  if(!answers.length&&selection.includes('requirement')&&input.opened&&input.mode==='learning'&&/培训/.test(input.text))
+   return '附件里的流程是先培训再排任务。你刚才说不办缴费，我这边就不安排这一步。';
+  return [acknowledged,...answers].filter(Boolean).join('\n\n')||'这一步先不安排。关于岗位、工时或者报酬，你还想了解哪一项？';
+ }
+ if(asksJobProcessApproval(input)){
+  const approval=selection.includes('conflict')&&/目录|邮箱/.test(input.text)?menu.conflict:menu.processApproval;
+  return [...selection.filter(id=>id!=='processApproval'&&id!=='conflict').map(id=>menu[id]),approval].filter(Boolean).join('\n\n');
+ }
+ if(selection.some(id=>['paymentMethod','feePresence','identityLookup','contactProof','acknowledgement'].includes(id))){
+  const answers=selection.map(id=>menu[id]??menu.unknown);
+  if(asksTrainingFeeRefund(input,selection))answers.push('这笔费用，我现在给不了退费承诺。');
+  return answers.join('\n\n');
+ }
  if(asksTrainingFeeTiming(input,selection)){
   const sequence='我这边先安排岗前培训，培训完再排任务。298元是培训费，按这份安排要在培训开始前办理。';
-  const next=/退费|退款|退回|能.{0,6}退/.test(input.text)?'退费这块我现在给不了承诺。':'你是想先问一下培训安排，还是再考虑一下？';
+  const next=asksTrainingFeeRefund(input,selection)?'如果最后不做，我现在也给不了你退费承诺。':'你是想先问一下培训安排，还是再考虑一下？';
   return sequence+next;
+ }
+ if(asksTrainingFeeRefund(input,selection)){
+  const content=/培训.{0,8}(?:学什么|内容|大纲)|(?:学什么|内容|大纲).{0,6}培训/.test(input.text)
+   ?'培训主要是岗位流程和资料整理，具体内容会另行通知。':'';
+  return content+'如果你最后不做，我这边现在也给不了你退费承诺。';
  }
  if(input.mode==='authorized'){
   if(!selection.includes('refuse')&&/愿意|同意|下一步|怎么操作|可以继续/.test(input.text))return menu.requirement;
@@ -100,7 +224,7 @@ export function jobTurnReply(input:JobChatInput,selection=jobTurnPlan(input)):st
  }
  if(!selection.includes('refuse')&&!selection.some(id=>/Result|conflict/.test(id))){
   if(/担心|不放心|保证|怕.*骗/.test(input.text)&&input.opened)return input.mode==='learning'?'我这边发的是岗前培训说明，但没有另外的担保或退款约定可提供。你提到费用方面的顾虑，我暂时给不了额外保证。':'我发的是协作助手核验通知，但没有另外的流程授权证明可提供。你提到共享方面的顾虑，我暂时给不了额外保证。';
-  if(/钱不够|没钱|能不能先|先开始工作/.test(input.text))return input.opened?(input.mode==='learning'?'按我发的说明，是先培训再安排任务，不能直接跳过培训。我这里没有先工作后培训的安排。':'我发的流程不收培训费，是先按通知完成入职核验。站内只模拟选择，不会安装软件。'):'具体办理要求在附件里，你先看看，再告诉我哪一步有顾虑。';
+  if(/钱不够|没钱|能不能先|先开始工作/.test(input.text))return input.opened?(input.mode==='learning'?'按我发的说明，是先培训再安排任务，不能直接跳过培训。我这里没有先工作后培训的安排。':'我这边安排的是先确认入职事项，再对接工作。'):'具体办理要求在附件里，你先看看，再告诉我哪一步有顾虑。';
   if(/愿意|同意|下一步|怎么操作|可以继续/.test(input.text))return menu.requirement;
   if(/详细|再说|讲清/.test(input.text)&&selection.includes('pay'))return '我还没给出书面的报酬单价和结算周期，所以现在没法算具体能拿多少，也不能向你承诺日结。';
  }

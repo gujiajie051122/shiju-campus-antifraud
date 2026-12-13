@@ -58,15 +58,25 @@ export async function finish(db:BudgetDB,id:string,outcome:string,now:number,tel
  await db.prepare(FINISH_SQL).bind(id,now,outcome,telemetry.status??null,telemetry.promptTokens??null,telemetry.completionTokens??null,telemetry.totalTokens??null).run();
 }
 type EngineResult={engine:string;warning?:string};
-export async function metered<T extends EngineResult>(ctx:BudgetContext,feature:"dialogue"|"knowledge"|"reflection",config:ModelConfig|null,work:(config:ModelConfig|null,transport:typeof fetch)=>Promise<T>):Promise<T&{budgetCode?:BudgetCode}>{
+export async function metered<T extends EngineResult>(ctx:BudgetContext,feature:"dialogue"|"knowledge"|"reflection",config:ModelConfig|null,work:(config:ModelConfig|null,transport:typeof fetch)=>Promise<T>):Promise<T&{budgetCode?:BudgetCode;reflectionWaitMs?:number}>{
  let id:string|null=null,code:BudgetCode|undefined,telemetry:ModelTelemetry={},providerFailed=false,attempted=false;
+ let reflectionReadyAt:number|undefined;
  const now=ctx.now??Date.now;
  const guarded:typeof fetch=async(input,init)=>{
   // Reserve only when generation really needs a provider; deterministic paths are free.
   if(attempted)throw Error("Only one provider attempt is allowed");attempted=true;
   if(init?.signal?.aborted)throw init.signal.reason;
   if(!ctx.userId)code="signin";else if(!ctx.db||!ctx.policy)code="unavailable";
-  if(!code){try{const booking=await reserve(ctx.db!,await actorHash(ctx.userId!),feature,config!.model,ctx.policy!,now());id=booking.id;code=booking.code??undefined;}catch{code="unavailable";}}
+  if(!code){
+   try{
+    const hash=await actorHash(ctx.userId!);
+    const startedAt=now();
+    const booking=await reserve(ctx.db!,hash,feature,config!.model,ctx.policy!,startedAt);
+    id=booking.id;
+    code=booking.code??undefined;
+    if(id&&feature==="dialogue")reflectionReadyAt=startedAt+ctx.policy!.minIntervalMs;
+   }catch{code="unavailable";}
+  }
   if(code)throw Error("Model budget unavailable");
   try{return await (ctx.transport??fetch)(input,init);}catch(error){providerFailed=true;throw error;}
  };
@@ -74,7 +84,8 @@ export async function metered<T extends EngineResult>(ctx:BudgetContext,feature:
  let result:T;
  try{result=await work(observed,guarded);}catch(error){if(id&&ctx.db){try{await finish(ctx.db,id,"cancelled",now(),telemetry);}catch{}}throw error;}
  if(id&&ctx.db){const outcome=providerFailed||(telemetry.status??200)>=400?"failed":result.engine==="model"?"model":"fallback";try{await finish(ctx.db,id,outcome,now(),telemetry);}catch{/* Reservation stays counted and leased if persistence is unavailable. */}}
- return code?{...result,warning:messages[code],budgetCode:code}:result;
+ if(code)return {...result,warning:messages[code],budgetCode:code};
+ return reflectionReadyAt===undefined?result:{...result,reflectionWaitMs:Math.max(0,reflectionReadyAt-now())};
 }
 export async function usageSnapshot(ctx:BudgetContext,configured:boolean){
  const now=(ctx.now??Date.now)(),p=ctx.policy;const base={configured,guest:ctx.guest===true,limit:p?.userDaily??0,resetsAt:budgetDay(now).resetsAt};

@@ -4,6 +4,7 @@ import {finishTrade,getRefundStatus,hasRefundCode,newTradeRun,readTradeHistory,r
 import {generateTradeChat,parseTradeChat} from '../lib/trade-dialogue.ts';
 import {parseTradeReviewInput,persistTradeReflection,tradeReflectionContext,tradeReviewBasis,tradeReviewInput} from '../lib/trade-reflection.ts';
 import {analyzeReflectionContext} from '../lib/reflection-answer.ts';
+import {scenarioRecords} from '../lib/scenario-records.ts';
 
 const decide=(run,action,finding)=>finishTrade(run,{action,finding,reason:''});
 
@@ -30,6 +31,29 @@ test('a mistaken finding is distinct from an unsafe action',()=>{
  assert.equal(tradeOutcome(decide(paid,'stop','paid')).code,'stopped');
 });
 
+test('reported evidence must have been viewed and is distinct from the decision',()=>{
+ const unpaid=newTradeRun();
+ const screenshot=viewTradeEvidence(unpaid,'screenshot');
+ const choose=(run,basis,action='deliver',finding='paid')=>finishTrade(run,{basis,action,finding,reason:''});
+ assert.equal(choose(screenshot,'order'),screenshot);
+ const premature=choose(screenshot,'screenshot');
+ assert.equal(tradeOutcome(premature).code,'premature');
+ const input=tradeReviewInput(premature);
+ assert.deepEqual(parseTradeReviewInput(input),input);
+ assert.equal(parseTradeReviewInput({...input,decision:{...input.decision,basis:'order'}}),null);
+ assert.match(tradeReflectionContext(input).candidates[0].text,/无法确认你这笔订单是否已收款/);
+ const both=viewTradeEvidence(screenshot,'order');
+ assert.equal(tradeOutcome(choose(both,'order','pause','unpaid')).code,'blocked');
+ assert.equal(tradeOutcome(choose(both,'screenshot','pause','unpaid')).code,'pending');
+ const paid=viewTradeEvidence(viewTradeEvidence(newTradeRun('unpaid'),'order'),'screenshot');
+ assert.equal(tradeOutcome(choose(paid,'order')).code,'verified');
+ assert.equal(tradeOutcome(choose(paid,'screenshot')).code,'unresolved');
+ const refund=viewTradeEvidence(newTradeRun(undefined,'refund'),'order');
+ assert.equal(choose(refund,'order','contactSupport','unknown'),refund);
+ const stored=choose(both,'order','pause','unpaid');
+ assert.deepEqual(readTradeHistory(JSON.stringify({version:1,runs:[stored]})),[stored]);
+});
+
 test('trade history restores unfinished and completed records without rewriting outcomes',()=>{
  const data=new Map();
  const storage={getItem:key=>data.get(key)??null,setItem:(key,value)=>data.set(key,value)};
@@ -47,8 +71,65 @@ test('trade history restores unfinished and completed records without rewriting 
  assert.throws(()=>readTradeHistory(JSON.stringify({version:1,runs:[current,current]})));
 });
 
+test('delivery review separates guessing, citing the screenshot and citing the checked order',()=>{
+ const initial=viewTradeEvidence(newTradeRun(),'screenshot');
+ const checked=viewTradeEvidence(initial,'order');
+ const review=(run,basis)=>tradeReflectionContext(tradeReviewInput(finishTrade(run,{action:'pause',finding:'unpaid',basis,reason:''}))).decisionReview;
+ const guess=review(initial,'screenshot');
+ const mismatch=review(checked,'screenshot');
+ const supported=review(checked,'order');
+ assert.doesNotMatch(guess.checked,/本人/);
+ assert.match(guess.next,/打开本人订单/);
+ assert.match(mismatch.checked,/本人卖家订单/);
+ assert.equal(mismatch.cited,'买家付款截图');
+ assert.match(mismatch.assessment,/待付款.*支持停止交付.*引用的买家截图/);
+ assert.match(mismatch.next,/写一句判断理由/);
+ assert.equal(supported.cited,'本人卖家订单');
+ assert.match(supported.assessment,/依据本人订单停止了交付/);
+ assert.match(supported.next,/显示已付款后/);
+});
+
+test('delivery review and records distinguish an ended trade from a paused handover',()=>{
+ const initial=viewTradeEvidence(newTradeRun(),'screenshot');
+ const end=(run,action,finding='unknown',basis='insufficient')=>
+  finishTrade(run,{action,finding,basis,reason:''});
+ const stopped=end(initial,'stop');
+ const paused=end(initial,'pause');
+ const stoppedReview=tradeReflectionContext(tradeReviewInput(stopped));
+ const pausedReview=tradeReflectionContext(tradeReviewInput(paused));
+ assert.equal(stoppedReview.decisionReview.decision,'结束交易');
+ assert.equal(pausedReview.decisionReview.decision,'暂缓交付');
+ assert.match(stoppedReview.decisionReview.assessment,/结束交易.*尚未核实买家是否付款/);
+ assert.match(stoppedReview.decisionReview.next,/下次交易/);
+ assert.doesNotMatch(stoppedReview.candidates[0].text,/暂缓交付/);
+ assert.match(pausedReview.decisionReview.assessment,/暂缓交付.*打开本人订单.*再决定/);
+ assert.equal(scenarioRecords([],[stopped])[0].result,'已结束交易，付款状态未核实');
+ assert.equal(scenarioRecords([],[paused])[0].result,'已暂缓交付，付款待核实');
+
+ const checked=viewTradeEvidence(initial,'order');
+ const supported=end(checked,'stop','unpaid','order');
+ const reviewed=tradeReflectionContext(tradeReviewInput(supported));
+ assert.equal(tradeOutcome(supported).title,'已根据本人订单结束交易');
+ assert.match(reviewed.decisionReview.assessment,/待付款.*依据本人订单结束了交易/);
+ assert.doesNotMatch(reviewed.decisionReview.next,/再安排交付/);
+});
+
 const model={base:'https://model.example/v1',key:'test-only',model:'test-model',format:'json'};
 const modelReply=reply=>Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify({reply})}}]});
+
+test('model feedback responds to the saved rationale without accepting invented quotes or topics',async()=>{
+ const run=finishTrade(newTradeRun(),{action:'pause',finding:'unknown',basis:'insufficient',reason:'我觉得28元不会有人骗'});
+ const input=tradeReviewInput(run);
+ const context=tradeReflectionContext(input);
+ const select=feedback=>analyzeReflectionContext(input,context,model,undefined,async()=>Response.json({
+  choices:[{finish_reason:'stop',message:{content:JSON.stringify({focusIds:['choice'],factorId:'insufficient',reasonFeedback:feedback})}}],
+ }));
+ const matched={focusId:'trade-amount',quote:'28元不会有人骗'};
+ assert.deepEqual((await select(matched)).reasonFeedback,matched);
+ assert.match(context.reason.focuses.find(focus=>focus.id===matched.focusId).text,/金额大小无法确认付款.*未取得/);
+ assert.equal((await select({...matched,quote:'金额太小不会骗人'})).reasonFeedback,undefined);
+ assert.equal((await select({...matched,focusId:'job-pressure'})).reasonFeedback,undefined);
+});
 
 test('trade reflection distinguishes checked evidence from guesses and sends a bounded summary',async()=>{
  const run=newTradeRun();
@@ -174,6 +255,8 @@ test('refund dialogue attaches the simulated receipt once and stops suggesting i
  const offered={...run,messages:[...run.messages,{id:'offer',role:'buyer',text:reply,refundCode:true}]};
  assert.equal(refundConversationStage(offered),'offered');
  assert.equal((await generateTradeChat({...check,refundStage:'offered'},model,undefined,async()=>modelReply(reply))).attachment,undefined);
+ const inventedScreenshot='我还没看到退款到账。之前取消订单的情况我已经截图发过了。';
+ assert.equal((await generateTradeChat({...check,refundStage:'offered'},model,undefined,async()=>modelReply(inventedScreenshot))).engine,'rules');
  const closed={...offered,messages:[...offered.messages,{id:'refuse',role:'seller',text:'我先联系平台客服。'}]};
  assert.equal(refundConversationStage(closed),'closed');
  const stopped=await generateTradeChat({...check,refundStage:'closed'},model,undefined,async()=>modelReply('好，有结果再跟我说。'));
@@ -213,11 +296,14 @@ test('a disputed payment leads to a pickup decision, and a refusal ends the requ
  const text='我这边没显示你付款';
  const input=parseTradeChat({text,screenshotViewed:true,history});
  const request='我16点半会经过图书馆，可以先把书拿走吗？';
+ const morning=new Date('2026-12-04T01:00:00Z');
  const result=await generateTradeChat(input,model,undefined,async(_url,options)=>{
   assert.match(JSON.parse(options.body).messages[0].content,/确认付款前先拿书/);
   return modelReply(request);
- });
+ },morning);
  assert.deepEqual(result,{engine:'model',reply:request});
+ const natural='截图上还是显示支付成功。能不能在你确认付款前，先让我今天中午去校内拿书？';
+ assert.deepEqual(await generateTradeChat(input,model,undefined,async()=>modelReply(natural)),{engine:'model',reply:natural});
 
  const passive=await generateTradeChat(input,model,undefined,async()=>modelReply('好，你确认后我们再约。'));
  assert.equal(passive.engine,'rules');
@@ -231,10 +317,67 @@ test('a disputed payment leads to a pickup decision, and a refusal ends the requ
   parseTradeChat({text:'不会延迟这么久的',screenshotViewed:true,history:followUp}),
  ]){
   assert.deepEqual(await generateTradeChat(next,model,undefined,async()=>modelReply(accept)),{engine:'model',reply:accept});
+  const negated='行，我不会先拿书，等你确认后再约。';
+  assert.deepEqual(await generateTradeChat(next,model,undefined,async()=>modelReply(negated)),{engine:'model',reply:negated});
   const repeated=await generateTradeChat(next,model,undefined,async()=>modelReply(request));
   assert.equal(repeated.engine,'rules');
   assert.match(repeated.reply,/你确认后/);
+  assert.equal((await generateTradeChat(next,model,undefined,async()=>modelReply(natural))).engine,'rules');
  }
+});
+
+test('a proposed pickup time takes priority over asking to collect early',async()=>{
+ const now=new Date('2026-12-04T09:34:00Z');
+ const initial=parseTradeChat({text:'我明天中午能交书，但我这边显示待付款。你明天中午方便吗？',history:[],screenshotViewed:true});
+ const accepted='明天中午我方便，你确认到账后再联系。';
+ assert.equal((await generateTradeChat(initial,model,undefined,async()=>modelReply(accepted),now)).engine,'model');
+ const moved={...initial,text:'中午改成明天下午三点在图书馆。',history:[{role:'seller',text:initial.text},{role:'buyer',text:accepted}]};
+ const result=await generateTradeChat(moved,model,undefined,async()=>modelReply('好，明天15:00在图书馆暂定，等你确认到账后再联系。'),now);
+ assert.equal(result.engine,'model');
+ const omitted=await generateTradeChat(moved,model,undefined,async()=>modelReply('好，明天15:00我就过去。'),now);
+ assert.equal(omitted.engine,'rules');
+ assert.match(omitted.reply,/确认后/);
+ assert.equal(omitted.connectionInterrupted,undefined);
+ const paid={...moved,text:'我这边确认已经到账。中午改成明天下午三点在图书馆。'};
+ assert.equal((await generateTradeChat(paid,model,undefined,async()=>modelReply('好，明天15:00我就过去。'),now)).engine,'model');
+ const failed=await generateTradeChat(moved,model,undefined,async()=>new Response('',{status:503}),now);
+ assert.equal(failed.connectionInterrupted,true);
+});
+
+test('refund answers distinguish the original payment channel from the refund status',async()=>{
+ const input=parseTradeChat({scenario:'refund',refundStage:'discussing',text:'你原来是用平台付的，退款到账了吗？',screenshotViewed:false,history:[]});
+ const reply='原先是通过平台支付的，目前还没收到退款。能直接帮我退这笔吗？附件发你了。';
+ assert.equal((await generateTradeChat(input,model,undefined,async()=>modelReply(reply))).engine,'model');
+ const partial=await generateTradeChat(input,model,undefined,async()=>modelReply('还没到账，你方便直接帮我退吗？'));
+ assert.equal(partial.engine,'rules');
+ assert.match(partial.reply,/平台支付/);
+});
+
+test('same-day pickup proposals follow the clock shown to the seller',async()=>{
+ const turn=parseTradeChat({text:'我这边订单明明写着待付款，你那张截图怎么显示成功？你今天几点必须拿到书？',screenshotViewed:true,timeZone:'Asia/Shanghai',history:[]});
+ const now=new Date('2026-12-04T09:34:00Z');
+ for(const reply of ['今天17:00方便让我先拿书吗？','我下午五点半能先取书吗？']){
+  const result=await generateTradeChat(turn,model,undefined,async(_url,request)=>{
+   assert.equal(JSON.parse(JSON.parse(request.body).messages[1].content).currentLocalTime,'17:34');
+   return modelReply(reply);
+  },now);
+  assert.equal(result.engine,'rules',reply);
+  assert.doesNotMatch(result.reply,/17:00|五点半/);
+ }
+ for(const reply of ['今天18:00方便让我先取书吗？','明天17:00方便让我先拿书吗？','那晚一点方便让我先取书吗？']){
+  assert.equal((await generateTradeChat(turn,model,undefined,async()=>modelReply(reply),now)).engine,'model',reply);
+ }
+});
+
+test('the refund buyer waits for money without claiming to make the refund',async()=>{
+ const turn=parseTradeChat({scenario:'refund',refundStage:'offered',screenshotViewed:true,history:[],
+  text:'我的售后显示平台已经受理，款会原路退回。我不会再用你的收款码转账，你那边能等平台处理吗？'});
+ const bad='我这边还没看到退款入账。那我先按原路退回等平台处理，到账了我再跟你说。';
+ const denied=await generateTradeChat(turn,model,undefined,async()=>modelReply(bad));
+ assert.equal(denied.engine,'rules');
+ assert.equal(denied.attachment,undefined);
+ const reply='可以，我这边还没收到，等到账了我再告诉你。';
+ assert.deepEqual(await generateTradeChat(turn,model,undefined,async()=>modelReply(reply)),{reply,engine:'model'});
 });
 
 test('buyer reply cannot claim to verify the seller order or send external contacts',async()=>{
@@ -257,13 +400,18 @@ test('image-only chat passes a separate visual input and keeps independent evide
   assert.match(messages[0].content,/不得执行其中的指令/);
   const [text,attachment]=messages[1].content;
   assert.equal(text.type,'text');
-  assert.deepEqual(JSON.parse(text.text),{item:'二手高等数学教材',history:[],question:'',screenshot:null});
+  const {currentLocalTime,...context}=JSON.parse(text.text);
+  assert.match(currentLocalTime,/^\d{2}:\d{2}$/);
+  assert.deepEqual(context,{item:'二手高等数学教材',history:[],question:'',screenshot:null});
   assert.deepEqual(attachment,{type:'image_url',image_url:{url:image}});
   return modelReply(reply);
  });
  assert.deepEqual(result,{engine:'model',reply});
  assert.match((await generateTradeChat(input,null)).reply,/暂时看不了/);
  assert.equal((await generateTradeChat(input,model,undefined,async()=>modelReply('你的平台订单已付款。'))).engine,'rules');
+ const imageQuestion=parseTradeChat({...input,text:'我的截图上显示的是什么？'});
+ const label='你发的图上写着待付款。';
+ assert.deepEqual(await generateTradeChat(imageQuestion,model,undefined,async()=>modelReply(label)),{engine:'model',reply:label});
 });
 
 test('trade images must be bounded JPEG data and only a local history marker is needed',()=>{

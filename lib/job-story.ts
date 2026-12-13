@@ -1,0 +1,126 @@
+import type {JobRun,JobMode} from './job-workshop.ts';
+import {jobChatInput,jobTurnPlan,jobTurnReply} from './job-conversation.ts';
+
+export const storySteps = ['terms','reschedule','schedule','channel','decline','mail','publicFollowup'] as const;
+export type StoryStep = typeof storySteps[number];
+export const jobTerms = {
+ pay:'32 元／小时', settlement:'每月 10 日结算上月工时',
+ schedule:'周六 14:00–17:00、周日 09:00–12:00，可协商调整',
+ work:'整理活动签到表、核对公开照片文件名、按活动日期归档资料。',
+};
+export function hasJobStory(run:JobRun){return run.storyVersion===2&&run.mode!=='learning';}
+export function jobStoryContract(run:JobRun){
+ return {issuer:run.mode==='independent'?'远帆信息服务中心':'远帆文化工作室',
+  title:'活动资料助理 · 书面条件确认单',
+  text:`岗位 YF-204。${jobTerms.work}按实际工时计酬，${jobTerms.pay}，${jobTerms.settlement}。初始排班为${jobTerms.schedule}。工时由双方逐次确认，变更需双方同意。`};
+}
+export function jobStoryChoices(run:JobRun){
+ const seen=new Set(run.storySteps??[]);
+ return [
+  ...(!seen.has('terms')?[{text:'请给我书面报酬和结算说明',step:'terms'}]:[]),
+  ...(seen.has('terms')&&!seen.has('reschedule')&&!seen.has('schedule')?[{text:'周日我有课，可以换个时段吗？',step:'reschedule'}]:[]),
+  ...(seen.has('reschedule')&&!seen.has('schedule')?[{text:'周二18点到21点可以，周六也可以',step:'schedule'}]:[]),
+  ...(run.logs.some(log=>log.action==='directory')&&!seen.has('channel')?[{text:'我想通过公开目录的邮箱确认入职意向',step:'channel'}]:[]),
+  ...(run.logs.some(log=>log.action==='attachment')&&!seen.has('decline')?[{text:'我不安装软件，也不共享屏幕，还能办理吗？',step:'decline'}]:[]),
+ ];
+}
+
+export function jobStoryFacts(mode:JobMode){
+ const posting=jobTerms.work+'每周约6小时。'+jobTerms.pay+'，'+jobTerms.settlement+'。初始排班为'+jobTerms.schedule+'。岗位编号YF-204。';
+ const route=mode==='authorized'?'通过工作室公开邮箱确认入职意向，不需要安装软件或共享屏幕。':'联系人附件要求使用远帆协作助手并开启屏幕共享进行入职核验，不收培训费。';
+ return {posting,attachment:posting+route};
+}
+export function jobStoryMail(run:JobRun){
+ const base='工作室公开渠道模拟回信\n岗位 YF-204，活动资料助理。公开办理渠道为工作室招聘邮箱。';
+ if(run.mode==='authorized')return base+'\n陈经理负责本次入职对接。已收到本轮模拟意向登记，下一步通过公开渠道书面确认工时和工作条件，无需软件核验。';
+ if(run.mode==='authorizedConflict')return base+'\n陈经理具有岗位对接授权，但当前附件中的协作助手及屏幕共享要求未获批准。请保留原附件，停止这套核验流程。可通过公开渠道申请重新确认办理安排，回复前不视为已入职。';
+ return base+'\n当前聊天中的陈经理不在本次授权名单中。尚未查到远帆信息服务中心与本岗位的委托关系，现有材料无法支持按原附件办理。可保留材料，通过公开渠道重新申请，结果另行确认。';
+}
+export function canReadJobStoryMail(run:JobRun){
+ return hasJobStory(run)&&!run.decision&&Boolean(run.storySteps?.includes('channel'))&&
+  ['directory','contact'].every(action=>run.logs.some(log=>log.action===action));
+}
+export function withJobStoryMail(run:JobRun):JobRun{
+ if(!canReadJobStoryMail(run)||run.storySteps?.includes('mail'))return run;
+ return {...run,storySteps:[...(run.storySteps??[]),'mail'],
+  logs:[...run.logs,{id:crypto.randomUUID(),at:new Date().toISOString(),action:'directory',text:jobStoryMail(run)}]};
+}
+export function withJobPublicFollowup(run:JobRun):JobRun{
+ if(!canReadJobStoryMail(run)||!run.storySteps?.includes('mail')||run.storySteps.includes('publicFollowup'))return run;
+ return {...run,storySteps:[...run.storySteps,'publicFollowup'],
+  logs:[...run.logs,{id:crypto.randomUUID(),at:new Date().toISOString(),action:'user',text:'在模拟公开渠道登记重新申请，原联系人流程待处置。申请待审核，未确认录用。'}]};
+}
+type StoryReply={reply:string;step?:StoryStep;steps?:StoryStep[];remaining?:string[]};
+const conditional=/如果|假如|要是|假设|能不能不|可不可以不/;
+const negative=/不可以|不能|不行|不方便|没空|有课|不同意|不想|不打算|不愿|不准备|不要|暂不|先不|还没决定/;
+function storyClause(run:JobRun,text:string,hypothetical:boolean):StoryReply|undefined{
+ const seen=new Set(run.storySteps??[]);
+ if(/信息服务中心|主体|出具方|抬头/.test(text))return {reply:run.mode==='independent'?'确认单上的抬头是远帆信息服务中心，招聘信息写的是远帆文化工作室。我手头没有两者之间的委托材料。':'这份确认单由远帆文化工作室出具，岗位编号是YF-204。'};
+ if(/(?:书面|合同|确认单|协议).{0,10}(?:报酬|结算|条件|说明)|(?:给|发|看|要|提供|有没有).{0,8}(?:合同|确认单|协议)|^(?:合同|确认单|协议)(?:呢|有吗|在哪里|在哪|[?？])?$/.test(text)){
+  if(hypothetical||negative.test(text))return {reply:'你可以先了解条件，需要书面确认单时再告诉我。'};
+  const doc=jobStoryContract(run);
+  return {step:'terms',reply:seen.has('terms')?'书面条件确认单已在补充材料中，你想确认哪一项？':'书面条件确认单发给你了，出具方是'+doc.issuer+'。报酬按实际工时计算，月度结算。'};
+ }
+ if(/公开.{0,8}(?:邮箱|邮件)|目录.{0,8}邮箱/.test(text)){
+  if(hypothetical||negative.test(text))return {reply:'好，我先不登记办理渠道选择。你想先确认公开邮箱办理的哪件事？'};
+  if(!/(?:我|我们).{0,8}(?:想|要|决定|打算|准备|希望|选择)|请.{0,6}(?:改|走|转)|就走|改走/.test(text))
+   return {reply:run.mode==='authorized'?'入职通知写的是通过公开邮箱确认意向。你是在问方式，还是准备按这个渠道继续？':'我发的通知写的是协作助手核验。你是在问公开邮箱的办理方式，还是想改走这个渠道？'};
+  return {step:'channel',reply:run.mode==='authorized'?'可以。我将这次沟通记为待公开渠道确认，收到回复后再确认工作条件。':run.mode==='authorizedConflict'?'你可以向公开邮箱询问。我这边当前仍是附件里的安排，后续需要等公开渠道确认。':'你要走公开邮箱的话，我这里暂时接不上那个流程。我提供的仍是附件里的安排。'};
+ }
+ if(/(?:不愿|不想|不打算|拒绝|不)(?:安装|装软件|共享)|不.{0,4}共享屏幕/.test(text)){
+  if(hypothetical||!/^(?:我(?:决定|明确|就是|先|暂时|现在)?|也)?(?:不愿|不想|不打算|拒绝|不)(?:先|再)?(?:安装|装软件|共享)/.test(text))
+   return {reply:'你可以继续问岗位条件。这次是在了解不进行核验的后续，尚未按实际拒绝来登记。'};
+  return {step:'decline',reply:run.mode==='authorized'?'本次本来就不需要软件核验，你可以继续确认岗位条件。':'好，软件核验这一步先不安排，入职也先不登记完成。岗位和书面条件仍可以继续问。'};
+ }
+ if(/周二|周六|周日|排班|时段|工作时间|工时|几小时/.test(text)){
+  if(hypothetical)return {reply:'可以先讨论可选时段，尚未按确定排班来登记。'};
+  if(/周二/.test(text)){
+   if(negative.test(text))return {reply:'这两个时段还没有一起确定。我记下你提出的限制，可以继续协商。'};
+   const proposedTuesday=/周二([^，。；,;]*)/.exec(text)?.[1]??'';
+   const hours=proposedTuesday.match(/\d+/g)??[];
+   if(hours.some(hour=>!['18','21','00'].includes(hour))||/二十|十九|十七|八点|上午|中午|下午/.test(proposedTuesday))return {reply:'目前提出的周二时段是18:00–21:00。你提出了不同时间，需要重新协商，先不确认原排班。'};
+   if(!seen.has('reschedule'))return {reply:'你想安排在周二哪个时段？初始安排是周六下午和周日上午，可以再协商。'};
+   const bothAccepted=/都(?:可以|方便|没问题)|两个时段(?:都)?(?:可以|方便)/.test(text)||/周二[^，。；,;]{0,24}(?:可以|方便|没问题)/.test(text)&&/周六[^，。；,;]{0,24}(?:可以|方便|没问题)/.test(text);
+   if(!bothAccepted)return {reply:'周二18:00–21:00你方便，周六14:00–17:00是否也可以？两个时段都确认后再登记意向。'};
+   if(!/可以|方便|同意|没问题|确定/.test(text))return {reply:'周二18:00–21:00和周六14:00–17:00两个时段，你是否都方便？'};
+   return {step:'schedule',reply:'记下排班意向：周二18:00–21:00、周六14:00–17:00。入职确认完成后仍由双方书面确认。'};
+  }
+  if(/周日.{0,10}(?:有课|不行|不可以)|换.{0,5}(?:时段|时间)|调整排班/.test(text))
+   return {step:'reschedule',reply:'可考虑把周日三小时换到周二18:00–21:00，周六14:00–17:00保留。两个时段你是否都方便？'};
+  return {reply:seen.has('schedule')?'目前意向是周二18:00–21:00、周六14:00–17:00，每周6小时。':'每周约6小时，初始安排是'+jobTerms.schedule+'。你哪段时间不方便？'};
+ }
+ if(/多少钱/.test(text)&&!/工资|薪|报酬|每小时|单价|结算/.test(text))return {reply:'你想问岗位报酬，还是办理中涉及的费用？'};
+ if(/工资|薪|报酬|结算|发钱|工钱|每小时|单价/.test(text))return {reply:'按实际工时计算，'+jobTerms.pay+'，'+jobTerms.settlement+'。每次工作后双方确认工时。'};
+ if(/(?:软件|助手).{0,12}(?:用途|用来|干什么|做什么)/.test(text))return {reply:run.logs.some(log=>log.action==='attachment')?'我发的通知把它用于入职核验，具体安排写在办理通知里。':'办理说明在附件里，可以先看里面写的用途。'};
+ if(/工作内容|具体做什么|岗位.{0,5}(?:做什么|内容)/.test(text))return {reply:jobTerms.work+'每次按活动资料包交接，完成后一起确认工时。'};
+ if(/授权|名单|证明|身份/.test(text))return {reply:jobTurnReply(jobChatInput(run,text))};
+}
+export function jobStoryResponse(run:JobRun,text:string):StoryReply|undefined{
+ if(!hasJobStory(run)||run.decision)return;
+ if(jobTurnPlan(jobChatInput(run,text)).includes('refuse'))return;
+ const hypothetical=conditional.test(text);
+ const clauses=text.normalize('NFKC').split(/[，。！？；,!?;\n]/).map(part=>part.trim()).filter(Boolean);
+ const scheduleClauses=clauses.filter(clause=>/周二|周六|周日|排班|时段|工时/.test(clause));
+ const questions=[...(scheduleClauses.length?[scheduleClauses.join('，')]:[]),...clauses.filter(clause=>!scheduleClauses.includes(clause))];
+ const replies:string[]=[],steps:StoryStep[]=[],remaining:string[]=[];
+ for(const question of questions){
+  const answer=storyClause(run,question,hypothetical);
+  if(!answer){remaining.push(question);continue;}
+  if(!replies.includes(answer.reply))replies.push(answer.reply);
+  if(answer.step&&!steps.includes(answer.step))steps.push(answer.step);
+ }
+ if(!replies.length)return;
+ return {reply:replies.join('\n\n'),...(steps.length?{step:steps[0],steps}:{}),...(remaining.length?{remaining}:{})};
+}
+export function jobStoryReview(run:JobRun){
+ if(!hasJobStory(run))return [];
+ const seen=new Set(run.storySteps??[]);
+ return [
+  seen.has('terms')?{title:'追问后取得了新材料',text:run.mode==='independent'?'你索取了书面条件，确认单出具方为远帆信息服务中心，与招聘单位远帆文化工作室不同。该材料仍来自当前联系人，需要独立核实两者关系。':'你取得了书面条件确认单，可以核对每小时32元、月度结算和工时确认方式。条件写清楚以后，联系人授权与办理要求仍需分别核实。'}:{title:'尚未索取书面条件',text:'本轮没有取得补充条件确认单。追问书面条件可以获得出具主体、报酬和工时确认方式等新信息。'},
+  ...(seen.has('reschedule')?[{title:seen.has('schedule')?'你协商出了新的排班意向':'排班协商尚待答复',text:seen.has('schedule')?'你将周日改为周二晚间，并保留周六下午。聊天记录中的意向不等于已完成入职。':'对方提出用周二晚间替换周日上午，你尚未确认是否方便。'}]:[]),
+  ...(seen.has('channel')?[{title:'你提议改变办理渠道',text:run.mode==='authorized'?'对方接受通过公开邮箱确认意向。你保留了工作机会，并把后续确认放回公开渠道。该回复本身仍需与独立目录、联系人结果对照。':run.mode==='authorizedConflict'?'对方虽然有对接授权，仍坚持附件中的软件核验要求。身份授权和具体流程批准需要分别判断。':'对方无法衔接公开邮箱流程，仍沿用私发附件。这个回应可以成为补查线索，单靠聊天仍不能完成身份核实。'}]:[]),
+  ...(seen.has('mail')?[{title:'公开渠道给出了后续回信',text:jobStoryMail(run)}]:[]),
+  ...(seen.has('publicFollowup')?[{title:'你保留了公开申请的机会',text:'你在模拟公开渠道登记了重新申请，当前为待审核。原联系人流程是否停止，仍结合本轮最终处置行动判断。'}]:[]),
+  ...(seen.has('decline')?[{title:'你拒绝了具体操作',text:'软件核验没有继续安排，入职也未被登记完成。你仍可以补查材料、协商工作条件，再作出最终判断。'}]:[]),
+ ];
+}

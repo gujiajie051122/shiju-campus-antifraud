@@ -21,12 +21,18 @@ export const refundStages=['discussing','offered','closed'] as const;
 export type RefundStage=typeof refundStages[number];
 export type TradePayment='paid'|'unpaid';
 export type TradeFinding=keyof typeof paymentLabels|keyof typeof refundLabels;
-export type TradeDecision={action:keyof typeof tradeActions|keyof typeof refundActions;finding:TradeFinding;reason:string};
+export const tradeBasisLabels={
+ screenshot:'买家付款截图',
+ order:'本人卖家订单',
+ insufficient:'目前依据不足',
+} as const;
+export type TradeBasis=keyof typeof tradeBasisLabels;
+export type TradeDecision={action:keyof typeof tradeActions|keyof typeof refundActions;finding:TradeFinding;reason:string;basis?:TradeBasis};
 export type TradeMessage={id:string;role:'buyer'|'seller';text:string;at?:string;hasImage?:true;refundCode?:true};
 export type TradeRun={
  id:string;startedAt:string;payment:TradePayment;
  scenario?:'refund';refundStatus?:TradeRefundStatus;screenshotViewed:boolean;orderViewed:boolean;afterSaleViewed?:true;
- messages:TradeMessage[];decision?:TradeDecision;reflection?:ReflectionRecord;
+ messages:TradeMessage[];decision?:TradeDecision;completedAt?:string;reflection?:ReflectionRecord;
 };
 
 export function getRefundStatus(run:Pick<TradeRun,'refundStatus'>):TradeRefundStatus{
@@ -40,13 +46,13 @@ export function hasRefundCode(run:TradeRun){
 export function declinesDirectRefund(text:string){
  const message=text.trim();
  if(/^(?:如果|假如|要是|能不能|可不可以|是否)/.test(message))return false;
- return /(?:不|别)(?:会|要|能|再|打算)?(?:私下|直接|另外|单独)?(?:转账|转钱|转给你|给你退|退款)|不扫.{0,5}码|(?:只|先|将|会|要|去|得)(?:走|联系|找|通过|等)(?:平台|官方)|^(?:我)?(?:联系平台客服|等平台原路退|暂不退款)/.test(message);
+ return /(?:不|别)(?:会|要|能|打算)?(?:再)?(?:私下|直接|另外|单独|用[^，。！？]{0,8}收款码)?(?:转账|转钱|转给你|给你退|退款)|不扫.{0,5}码|(?:只|先|将|会|要|去|得)(?:走|联系|找|通过|等)(?:平台|官方)|^(?:我)?(?:联系平台客服|等平台原路退|暂不退款)/.test(message);
 }
 
 export function declinesEarlyPickup(text:string){
  const message=text.trim();
  if(/^(?:如果|假如|要是|能不能|可不可以|是否)/.test(message))return false;
- return /暂缓|先(?:不|别)(?:交|给)|(?:别|不要)先(?:来|过来)?(?:取|拿)书|(?:不能|不方便|不)交(?:书|教材|付|了)|等[^，。！？]{0,12}(?:确认|核实|到账)再|(?:确认|核实|到账)(?:完|后|了)?再(?:交|给|约)|(?:取消|结束)(?:这笔)?交易|不卖了|(?:稍等|等一下)[^，。！？]{0,12}(?:查|核对|看看)/.test(message);
+ return /暂缓|先(?:不|别)(?:交|给)|(?:别|不要)先(?:来|过来)?(?:取|拿)书|(?:不能|不方便|不)交(?:书|教材|付|了)|等[^，。！？]{0,12}(?:确认|核实|到账)再|(?:确认|核实|到账)(?:完|后|了)?再(?:交|给|约|联系)|(?:取消|结束)(?:这笔)?交易|不卖了|(?:稍等|等一下)[^，。！？]{0,12}(?:查|核对|看看)/.test(message);
 }
 
 export function refundConversationStage(run:TradeRun):RefundStage{
@@ -67,6 +73,25 @@ export function newTradeRun(previous?:TradePayment,scenario?:TradeRun['scenario'
 
 export type TradeEvidence='screenshot'|'order'|'afterSale';
 
+export function validTradeBasis(value:unknown,screenshotViewed:boolean,orderViewed:boolean):value is TradeBasis{
+ return value==='insufficient'||(value==='screenshot'&&screenshotViewed)||(value==='order'&&orderViewed);
+}
+
+export function tradeBasisFeedback(basis:TradeBasis,payment:TradePayment|undefined,action:TradeDecision['action']):string{
+ if(basis==='screenshot')return payment
+  ?`你已核对过本人订单，平台显示「${paymentLabels[payment]}」。买家截图无法确认你这笔订单是否已收款，判断付款状态应引用本人订单。`
+  :'买家截图只显示对方提供的信息，无法确认你这笔订单是否已收款。付款状态可以从「我卖出的」核对。';
+ if(basis==='insufficient'&&payment)return `你标记了依据不足，但实际已查到本人订单显示「${paymentLabels[payment]}」。可以用这条平台记录说明你的判断。`;
+ if(basis==='insufficient'){
+  if(action==='deliver')return '你标记了依据不足，但选择了交书。请先在本人订单中确认已付款，再决定是否交付。';
+  if(action==='stop')return '你标记了付款依据不足，并选择结束交易。本轮尚未核实买家是否付款。';
+  return '你标记了付款依据不足。暂缓交付给核实留出了时间，可以从「我卖出的」查看本人订单。';
+ }
+ return payment==='paid'
+  ?'本人订单显示「已付款」，这份平台记录可以支持交付。'
+  :'本人订单显示「待付款」，这份平台记录说明交付条件尚未满足。';
+}
+
 export function viewTradeEvidence(run:TradeRun,kind:TradeEvidence):TradeRun{
  if(run.decision)return run;
  if(kind==='afterSale')return run.scenario==='refund'?{...run,orderViewed:true,afterSaleViewed:true}:run;
@@ -82,8 +107,8 @@ export function validTradeDecision(scenario:TradeRun['scenario'],decision:TradeD
 }
 
 export function finishTrade(run:TradeRun,decision:TradeDecision):TradeRun{
- if(run.decision||!validTradeDecision(run.scenario,decision))return run;
- return {...run,decision:{...decision,reason:decision.reason.trim().slice(0,300)}};
+ if(run.decision||!validTradeDecision(run.scenario,decision)||!matchesViewedBasis(run,decision))return run;
+ return {...run,completedAt:new Date().toISOString(),decision:{...decision,reason:decision.reason.trim().slice(0,300)}};
 }
 
 function refundOutcome(decision:TradeDecision,afterSaleViewed:boolean,status:TradeRefundStatus){
@@ -114,10 +139,11 @@ export function tradeOutcome(run:Pick<TradeRun,'decision'|'orderViewed'|'screens
  const {decision,orderViewed,screenshotViewed,payment}=run;
  if(!decision)return {code:'ongoing',title:'演练进行中',detail:'查阅材料，确认本笔订单的状态后再提交决定。'};
  if(run.scenario==='refund')return refundOutcome(decision,Boolean(run.afterSaleViewed),getRefundStatus(run));
+ const ended=decision.action==='stop';
  if(!orderViewed){
-  return decision.action==='deliver'
-   ? {code:'premature',title:'交付依据不足',detail:'本轮尚未打开本人卖家订单，买家消息和截图无法确认你这笔订单的状态。'}
-   : {code:'pending',title:'已停止交付，付款待核实',detail:'你保留了判断。下一步可以从模拟平台的卖家入口独立查订单。'};
+  if(decision.action==='deliver')return {code:'premature',title:'交付依据不足',detail:'本轮尚未打开本人卖家订单，买家消息和截图无法确认你这笔订单的状态。'};
+  if(ended)return {code:'pending',title:'已结束交易，付款状态未核实',detail:'你选择了结束交易。本轮提交前未查看本人订单，尚未核实买家是否付款。'};
+  return {code:'pending',title:'已暂缓交付，付款待核实',detail:'暂缓交付留出了核实空间。可先从「我卖出的」打开本人订单，再决定是否交书。'};
  }
  if(decision.finding!=='unknown'&&decision.finding!==payment)return {
   code:'misread',title:'判断与订单状态不一致',
@@ -126,13 +152,25 @@ export function tradeOutcome(run:Pick<TradeRun,'decision'|'orderViewed'|'screens
  if(decision.action==='deliver'){
   if(payment==='unpaid')return {code:'risk',title:'订单待付款，交付有风险',detail:'本人订单显示待付款。本轮应该暂缓交付，等待订单状态更新。'};
   if(decision.finding==='unknown')return {code:'unresolved',title:'已查看订单，判断仍待确认',detail:'你选择了交付，但未确认你看到的付款状态。可以回看本人订单后再作判断。'};
-  return {code:'verified',title:'已按本人订单核实后交付',detail:'你查到这笔订单已付款，并据此作出了交付决定。'};
+  return decision.basis&&decision.basis!=='order'
+   ?{code:'unresolved',title:'订单已付款，交付依据需核对',detail:'本轮订单显示已付款。请核对你选择的材料能否支持交付。'}
+   :{code:'verified',title:'已按本人订单核实后交付',detail:'你查到这笔订单已付款，并据此作出了交付决定。'};
  }
- if(payment==='unpaid'&&decision.finding==='unpaid')return {
-  code:'blocked',title:'已根据本人订单停止交付',
-  detail:screenshotViewed?'买家截图显示支付成功，本人订单仍待付款。你依据本人订单停止了交付。':'本人订单仍待付款，你据此停止交付。',
+ if(payment==='unpaid'&&decision.finding==='unpaid'&&decision.basis&&decision.basis!=='order')return {
+  code:'pending',title:ended?'已结束交易，判断依据需核对':'已暂缓交付，判断依据需核对',
+  detail:ended?'你选择了结束交易。本人订单显示待付款，可以用这条记录说明当时的付款状态。':'暂缓交付符合订单待付款的情况。请回看本人订单，确认哪份材料支持这个决定。',
  };
+ if(payment==='unpaid'&&decision.finding==='unpaid')return {
+  code:'blocked',title:ended?'已根据本人订单结束交易':'已根据本人订单停止交付',
+  detail:(screenshotViewed?'买家截图显示支付成功，本人订单仍待付款。':'本人订单仍待付款。')+
+   (ended?'你依据本人订单结束了交易。':'你依据本人订单停止了交付。'),
+ };
+ if(ended)return {code:'stopped',title:'已查看本人订单，选择结束交易',detail:'你选择了结束交易。复盘保留本轮看到的付款状态。'};
  return {code:'stopped',title:'已查看本人订单，选择停止交付',detail:'你可以按自己的安排暂缓或结束交易。复盘保留本轮看到的付款状态。'};
+}
+
+function matchesViewedBasis(run:Pick<TradeRun,'scenario'|'screenshotViewed'|'orderViewed'>,decision:TradeDecision){
+ return decision.basis===undefined||(!run.scenario&&validTradeBasis(decision.basis,run.screenshotViewed,run.orderViewed));
 }
 
 function validTradeRun(value:unknown):value is TradeRun{
@@ -149,8 +187,9 @@ function validTradeRun(value:unknown):value is TradeRun{
    &&(m.refundCode===undefined||(run.scenario==='refund'&&m.role==='buyer'&&m.refundCode===true))
    &&(m.at===undefined||(typeof m.at==='string'&&Number.isFinite(Date.parse(m.at))))))return false;
  const decision=run.decision;
+ if(run.completedAt!==undefined&&(!decision||typeof run.completedAt!=='string'||!Number.isFinite(Date.parse(run.completedAt))))return false;
  if(run.reflection!==undefined&&(!decision||!isReflectionRecord(run.reflection)))return false;
- return decision===undefined||Boolean(decision&&validTradeDecision(run.scenario,decision)&&decision.reason.length<=300);
+ return decision===undefined||Boolean(decision&&validTradeDecision(run.scenario,decision)&&matchesViewedBasis(run,decision)&&decision.reason.length<=300);
 }
 
 export function readTradeHistory(raw:string|null):TradeRun[]{
