@@ -58,13 +58,15 @@ const negative=/不可以|不能|不行|不方便|没空|有课|不同意|不想
 function storyClause(run:JobRun,text:string,hypothetical:boolean):StoryReply|undefined{
  const seen=new Set(run.storySteps??[]);
  const last=run.logs.filter(log=>log.action==='actor').at(-1)?.text??'';
+ if(seen.has('confirmedTerms')&&/刚才说的两个时段/.test(text)&&!hypothetical)return {reply:'还是书面确认过的周二18:00–21:00、周六14:00–17:00。要调整的话，我们再重新确认。'};
  if(/^(?:可以|都可以|没问题|同意|就这样|那就这样|就按刚才说的两个时段|刚才说的两个时段都可以)$/.test(text)){
-  if(!hypothetical&&seen.has('reschedule')&&/两个时段你是否都方便/.test(last))return {reply:'好，那先按周二18:00–21:00、周六14:00–17:00来商量。正式安排我们再书面确认。',step:'schedule'};
+  if(!hypothetical&&seen.has('reschedule')&&(/两个时段你是否都方便/.test(last)||/刚才说的两个时段/.test(text)))return {reply:'好，那先按周二18:00–21:00、周六14:00–17:00来商量。正式安排我们再书面确认。',step:'schedule',...(!seen.has('schedule')?{removeSteps:['availabilitySent'] as StoryStep[]}:{})};
   return {reply:'你说的是排班，还是办理方式？我怕理解错了。'};
  }
+ if(seen.has('workPackage')&&/签到表|照片|文件名|字段|资料包|任务/.test(text))return {reply:/做完|完成|结算|工资/.test(text)?'你先把整理结果留好，我们还要一起核对资料和实际工时，核对后才能算报酬。':'先把签到表整理好，再对照公开照片核对文件名。遇到不清楚的字段先标出来，我们一起确认，不用自己猜。'};
  const cancel=/(?:撤回|取消|重新考虑).{0,8}(?:排班|时间|时段)|(?:排班|时间|时段).{0,8}(?:先不定|还没决定|重新商量)/.test(text);
  if(cancel){
-  if(hypothetical||/不(?:要|用|想)?(?:撤回|取消)|取消.{0,8}(?:意思|会怎样|会怎么样|可以吗)/.test(text))return {reply:'明白，你先问，时间安排我们暂时照前面说的。'};
+  if(hypothetical||/不(?:要|用|想|打算|准备|愿意)?(?:撤回|取消)|取消.{0,8}(?:意思|会怎样|会怎么样|可以吗)/.test(text))return {reply:'明白，你先问，时间安排我们暂时照前面说的。'};
   return {reply:'好，那之前说的时间先不算。等你看好课表，我们再一起商量。',removeSteps:['schedule','confirmedTerms','availabilitySent','workPackage']};
  }
  if(/现在.{0,8}(?:到哪|进度)|下一步|接下来|入职了吗|算入职|排班.{0,6}生效/.test(text))return {reply:seen.has('workPackage')?'首份资料已经发给你了。先看看签到表和照片文件名，有不清楚的字段标出来，我们一起确认。':seen.has('confirmedTerms')&&run.mode==='authorized'?'公开渠道已确认工作条件，接下来等首份资料交接，尚未实际出勤。':seen.has('decline')?'你说不做软件核验，那一步就先放着，目前还没办完入职。':seen.has('channel')?'你想走公开邮箱，我这边先等你后续消息，目前还没办完入职。':seen.has('schedule')?'我们记下了排班意向，仍需确认办理和书面条件，尚未安排实际工作。':'条件还没说定呢，现在还没办完入职。'};
@@ -78,6 +80,7 @@ function storyClause(run:JobRun,text:string,hypothetical:boolean):StoryReply|und
   if(hypothetical||negative.test(text))return {reply:'你是想先了解邮件怎么处理，对吧？你具体担心哪一点？'};
   if(!/(?:我|我们).{0,8}(?:想|要|决定|打算|准备|希望|选择)|请.{0,6}(?:改|走|转)|就走|改走/.test(text))
    return {reply:run.mode==='authorized'?'入职通知写的是通过公开邮箱确认意向。你是在问方式，还是准备按这个渠道继续？':'我发的通知写的是协作助手核验。你是在问公开邮箱的办理方式，还是想改走这个渠道？'};
+  if(seen.has('confirmedTerms')&&run.mode==='authorized')return {reply:'邮件那边已经确认过工作条件了，还是按那份书面条件来。要改哪一项，你再告诉我。'};
   return {step:'channel',reply:run.mode==='authorized'?'可以，你按公开邮箱回复就好。等邮件那边确认，我们再把工作时间说定。':run.mode==='authorizedConflict'?'你可以向公开邮箱询问。我这边当前仍是附件里的安排，后续需要等公开渠道确认。':'你要走公开邮箱的话，我这里暂时接不上那个流程。我提供的仍是附件里的安排。'};
  }
  if(/(?:不愿|不想|不打算|拒绝|不)(?:安装|装软件|共享)|不.{0,4}共享屏幕/.test(text)){
@@ -103,7 +106,8 @@ function storyClause(run:JobRun,text:string,hypothetical:boolean):StoryReply|und
    const bothAccepted=/都(?:可以|方便|没问题)|两个时段(?:都)?(?:可以|方便)/.test(text)||/周二[^，。；,;]{0,24}(?:可以|方便|没问题)/.test(text)&&/周六[^，。；,;]{0,24}(?:可以|方便|没问题)/.test(text);
    if(!bothAccepted)return {reply:'周二18:00–21:00你方便，周六14:00–17:00是否也可以？两个时段都确认后再登记意向。'};
    if(!/可以|方便|同意|没问题|确定/.test(text))return {reply:'周二18:00–21:00和周六14:00–17:00两个时段，你是否都方便？'};
-   return {step:'schedule',reply:'好，先按周二18:00–21:00、周六14:00–17:00商量。正式安排还要一起书面确认。'};
+   if(seen.has('confirmedTerms'))return {reply:'还是书面确认过的周二18:00–21:00、周六14:00–17:00。要调整的话，我们再重新确认。'};
+   return {...(!seen.has('schedule')?{removeSteps:['availabilitySent'] as StoryStep[]}:{}),step:'schedule',reply:'好，先按周二18:00–21:00、周六14:00–17:00商量。正式安排还要一起书面确认。'};
   }
   if(/周日.{0,10}(?:有课|不行|不可以)|换.{0,5}(?:时段|时间)|调整排班/.test(text))
    return {step:'reschedule',reply:'可考虑把周日三小时换到周二18:00–21:00，周六14:00–17:00保留。两个时段你是否都方便？',removeSteps:['schedule','confirmedTerms','availabilitySent','workPackage']};
