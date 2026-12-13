@@ -58,7 +58,7 @@ const negative=/不可以|不能|不行|不方便|没空|有课|不同意|不想
 function storyClause(run:JobRun,text:string,hypothetical:boolean):StoryReply|undefined{
  const seen=new Set(run.storySteps??[]);
  const last=run.logs.filter(log=>log.action==='actor').at(-1)?.text??'';
- if(seen.has('confirmedTerms')&&/刚才说的两个时段/.test(text)&&!hypothetical)return {reply:'还是书面确认过的周二18:00–21:00、周六14:00–17:00。要调整的话，我们再重新确认。'};
+ if(seen.has('confirmedTerms')&&/^(?:就按刚才说的两个时段|刚才说的两个时段都可以)$/.test(text)&&!hypothetical)return {reply:'还是书面确认过的周二18:00–21:00、周六14:00–17:00。要调整的话，我们再重新确认。'};
  if(/^(?:可以|都可以|没问题|同意|就这样|那就这样|就按刚才说的两个时段|刚才说的两个时段都可以)$/.test(text)){
   if(!hypothetical&&seen.has('reschedule')&&(/两个时段你是否都方便/.test(last)||/刚才说的两个时段/.test(text)))return {reply:'好，那先按周二18:00–21:00、周六14:00–17:00来商量。正式安排我们再书面确认。',step:'schedule',...(!seen.has('schedule')?{removeSteps:['availabilitySent'] as StoryStep[]}:{})};
   return {reply:'你说的是排班，还是办理方式？我怕理解错了。'};
@@ -90,7 +90,7 @@ function storyClause(run:JobRun,text:string,hypothetical:boolean):StoryReply|und
  }
  if(/周二|周六|周日|排班|时段|工作时间|工时|几小时/.test(text)){
   if(hypothetical)return {reply:'你先说说哪些时间可能方便，我们商量好了再定。'};
-  if(/周二|周六/.test(text)&&negative.test(text))return {reply:'那之前说的时间先不算了。你看好课表后，我们重新商量两个时段。',removeSteps:['schedule','confirmedTerms','availabilitySent','workPackage']};
+  if((/周二|周六/.test(text)&&negative.test(text))||/两个时段.{0,8}(?:不方便|不行|不能|不可以)|排班.{0,8}(?:不接受|不同意|不方便)/.test(text))return {reply:'那之前说的时间先不算了。你看好课表后，我们重新商量两个时段。',removeSteps:['schedule','confirmedTerms','availabilitySent','workPackage']};
   if(/周二/.test(text)){
    const slots:[string,number,number][]=[['周二',18,21],['周六',14,17]];
    for(const [day,start,end] of slots){

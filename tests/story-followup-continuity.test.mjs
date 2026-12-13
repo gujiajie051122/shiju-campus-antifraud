@@ -24,6 +24,7 @@ test('repeated agreed schedule and channel questions preserve written confirmati
   const reply=jobStoryResponse(run,text);assert.match(reply.reply,/书面/);assert.doesNotMatch(reply.reply,/正式安排还要|等邮件那边确认/);assert.ok(!reply.removeSteps?.length);run=apply(run,text);
  }
  assert.ok(run.storySteps.includes('workPackage'));
+ for(const text of ['刚才说的两个时段不方便','刚才说的两个时段不行'])assert.ok(jobStoryResponse(run,text).removeSteps.includes('confirmedTerms'));
  assert.match(jobStoryResponse(run,'签到表的字段不清楚怎么办').reply,/标出来/);
  assert.match(jobStoryResponse(run,'我做完资料任务了可以结算吗').reply,/实际工时/);
 });
