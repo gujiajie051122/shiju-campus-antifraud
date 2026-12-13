@@ -19,8 +19,8 @@ function tradeStoryClause(run:TradeRun,text:string,hypothetical=false):{text:str
  if(run.decision)return;
  const steps=run.storySteps??[];
  hypothetical=hypothetical||/如果|假如|要是|假设/.test(text);
- if(run.scenario!=='refund'&&/先不(?:交接|见面|取书)|暂不(?:交接|见面|取书)|书况不符|(?:发现|有)缺页/.test(text)){
-  if(hypothetical)return {text:'如果书况有问题，我们先核对清楚，再决定怎么处理；现在先不改原安排。',steps};
+ if(run.scenario!=='refund'&&/先不(?:交接|见面|取书)|暂不(?:交接|见面|取书)|书况不符|(?:发现|确实有|确认有)缺页/.test(text)){
+  if(hypothetical||/吗|是否|有没有|会不会|怎么办|会怎样/.test(text))return {text:'如果书况有问题，我们先核对清楚，再决定怎么处理；现在先不改原安排。',steps};
   return {text:'好，交接和当面验书的安排先暂停，先核对书况。等双方重新确认是否继续、地点和时间后再出发。',steps:[...new Set([...steps.filter(s=>s!=='meetingProposed'&&s!=='meetingAgreed'&&s!=='handoverReady'),'meetingWithdrawn','meetingChanged'])] as TradeStoryStep[]};
  }
  if(run.scenario!=='refund'&&/(?:撤回|取消|先不定|重新商量).{0,8}(?:交接|见面|取书|约定)|(?:交接|见面|取书).{0,8}(?:取消|先不定|重新商量)/.test(text)){

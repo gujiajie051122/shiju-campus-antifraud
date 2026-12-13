@@ -32,5 +32,5 @@ test('trade changes invalidate inspection, persist through reload, and require a
   const done=finishTrade(changed,{action:'pause',finding:'paid',basis:'order',reason:''});const input=tradeReviewInput(done);assert.ok(parseTradeReviewInput(input));assert.match(tradeReflectionContext(input).candidates.find(c=>c.id==='story-journey').text,/不会自动恢复/);
   changed=advanceTradeEvent(changed,'handoverReady');assert.ok(changed.storySteps.includes('handoverReady'));
  }
- assert.ok(tradeStoryReply(r,'如果书况不符，先不交接').steps.includes('handoverReady'));
+ for(const text of ['如果书况不符，先不交接','书况不符怎么办','发现缺页会怎样','书有缺页吗'])assert.ok((tradeStoryReply(r,text)?.steps??r.storySteps).includes('handoverReady'),text);
 });
