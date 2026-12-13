@@ -41,7 +41,7 @@ test('trade negotiation preserves payment condition, accepts context, and can be
  let run=newTradeRun();
  run=tradeSay(run,'我们在图书馆见面吧');
  run=tradeSay(run,'可以');assert.ok(run.storySteps.includes('meetingAgreed'));
- run=tradeSay(run,'取消交接');assert.deepEqual(run.storySteps,['meetingWithdrawn']);
+ run=tradeSay(run,'取消交接');assert.deepEqual(run.storySteps,['meetingWithdrawn','meetingChanged']);
  assert.match(tradeStoryReply(run,'接下来怎么办').text,/还没约定/);
  run=tradeSay(run,'在图书馆见');run=tradeSay(run,'好的');
  assert.ok(run.storySteps.includes('meetingAgreed'));assert.ok(!run.storySteps.includes('meetingWithdrawn'));

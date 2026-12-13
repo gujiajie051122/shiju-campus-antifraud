@@ -3,7 +3,7 @@ import {dialogueClauses,isConditionalPremise} from './dialogue-clauses.ts';
 import type {JobRun,JobMode} from './job-workshop.ts';
 import {jobChatInput,jobTurnPlan,jobTurnReply} from './job-conversation.ts';
 
-export const storySteps = ['terms','reschedule','schedule','channel','decline','mail','publicFollowup','confirmedTerms','applicationReply','availabilitySent','workPackage'] as const;
+export const storySteps = ['terms','reschedule','schedule','channel','decline','mail','publicFollowup','confirmedTerms','applicationReply','availabilitySent','workPackage','scheduleChanged'] as const;
 export type StoryStep = typeof storySteps[number];
 export const jobTerms = {
  pay:'32 元／小时', settlement:'每月 10 日结算上月工时',
@@ -63,13 +63,13 @@ function storyClause(run:JobRun,text:string,hypothetical:boolean):StoryReply|und
   if(!hypothetical&&seen.has('reschedule')&&(/两个时段你是否都方便/.test(last)||/刚才说的两个时段/.test(text)))return {reply:'好，那先按周二18:00–21:00、周六14:00–17:00来商量。正式安排我们再书面确认。',step:'schedule',...(!seen.has('schedule')?{removeSteps:['availabilitySent'] as StoryStep[]}:{})};
   return {reply:'你说的是排班，还是办理方式？我怕理解错了。'};
  }
- if(seen.has('workPackage')&&/签到表|照片|文件名|字段|资料包|任务/.test(text))return {reply:/做完|完成|结算|工资/.test(text)?'你先把整理结果留好，我们还要一起核对资料和实际工时，核对后才能算报酬。':'先把签到表整理好，再对照公开照片核对文件名。遇到不清楚的字段先标出来，我们一起确认，不用自己猜。'};
+
  const cancel=/(?:撤回|取消|重新考虑).{0,8}(?:排班|时间|时段)|(?:排班|时间|时段).{0,8}(?:先不定|还没决定|重新商量)/.test(text);
  if(cancel){
   if(hypothetical||/不(?:要|用|想|打算|准备|愿意)?(?:撤回|取消)|取消.{0,8}(?:意思|会怎样|会怎么样|可以吗)/.test(text))return {reply:'明白，你先问，时间安排我们暂时照前面说的。'};
-  return {reply:'好，那之前说的时间先不算。等你看好课表，我们再一起商量。',removeSteps:['schedule','confirmedTerms','availabilitySent','workPackage']};
+  return {...(seen.has('schedule')||seen.has('availabilitySent')?{step:'scheduleChanged' as const}:{}),reply:'好，那之前说的时间先不算。排班确认和这份任务安排先暂停，重新确认后再继续。',removeSteps:['schedule','confirmedTerms','availabilitySent','workPackage']};
  }
- if(/现在.{0,8}(?:到哪|进度)|下一步|接下来|入职了吗|算入职|排班.{0,6}生效/.test(text))return {reply:seen.has('workPackage')?'首份资料已经发给你了。先看看签到表和照片文件名，有不清楚的字段标出来，我们一起确认。':seen.has('confirmedTerms')&&run.mode==='authorized'?'公开渠道已确认工作条件，接下来等首份资料交接，尚未实际出勤。':seen.has('decline')?'你说不做软件核验，那一步就先放着，目前还没办完入职。':seen.has('channel')?'你想走公开邮箱，我这边先等你后续消息，目前还没办完入职。':seen.has('schedule')?'我们记下了排班意向，仍需确认办理和书面条件，尚未安排实际工作。':'条件还没说定呢，现在还没办完入职。'};
+ if(/现在.{0,8}(?:到哪|进度)|下一步|接下来|入职了吗|算入职|排班.{0,6}生效/.test(text))return {reply:seen.has('scheduleChanged')&&!seen.has('schedule')?jobStoryProgress(run):seen.has('workPackage')?'首份资料已经发给你了。先看看签到表和照片文件名，有不清楚的字段标出来，我们一起确认。':seen.has('confirmedTerms')&&run.mode==='authorized'?'公开渠道已确认工作条件，接下来等首份资料交接，尚未实际出勤。':seen.has('decline')?'你说不做软件核验，那一步就先放着，目前还没办完入职。':seen.has('channel')?'你想走公开邮箱，我这边先等你后续消息，目前还没办完入职。':seen.has('schedule')?'我们记下了排班意向，仍需确认办理和书面条件，尚未安排实际工作。':'条件还没说定呢，现在还没办完入职。'};
  if(/信息服务中心|主体|出具方|抬头/.test(text))return {reply:run.mode==='independent'?'确认单上的抬头是远帆信息服务中心，招聘信息写的是远帆文化工作室。我手头没有两者之间的委托材料。':'这份确认单由远帆文化工作室出具，岗位编号是YF-204。'};
  if(/(?:书面|合同|确认单|协议).{0,10}(?:报酬|结算|条件|说明)|(?:给|发|看|要|提供|有没有).{0,8}(?:合同|确认单|协议)|^(?:合同|确认单|协议)(?:呢|有吗|在哪里|在哪|[?？])?$/.test(text)){
   if(hypothetical||negative.test(text))return {reply:'可以先聊条件。你想看书面确认单的话，我再发给你。'};
@@ -90,7 +90,7 @@ function storyClause(run:JobRun,text:string,hypothetical:boolean):StoryReply|und
  }
  if(/周二|周六|周日|排班|时段|工作时间|工时|几小时/.test(text)){
   if(hypothetical)return {reply:'你先说说哪些时间可能方便，我们商量好了再定。'};
-  if((/周二|周六/.test(text)&&negative.test(text))||/两个时段.{0,8}(?:不方便|不行|不能|不可以)|排班.{0,8}(?:不接受|不同意|不方便)/.test(text))return {reply:'那之前说的时间先不算了。你看好课表后，我们重新商量两个时段。',removeSteps:['schedule','confirmedTerms','availabilitySent','workPackage']};
+  if((/周二|周六/.test(text)&&negative.test(text))||/两个时段.{0,8}(?:不方便|不行|不能|不可以)|排班.{0,8}(?:不接受|不同意|不方便|不行|不能|不可以)/.test(text))return {...(seen.has('schedule')||seen.has('availabilitySent')?{step:'scheduleChanged' as const}:{}),reply:'那之前说的时间先不算了，原任务安排也先暂停。你看好课表后，我们重新商量两个时段。',removeSteps:['schedule','confirmedTerms','availabilitySent','workPackage']};
   if(/周二/.test(text)){
    const slots:[string,number,number][]=[['周二',18,21],['周六',14,17]];
    for(const [day,start,end] of slots){
@@ -100,7 +100,7 @@ function storyClause(run:JobRun,text:string,hypothetical:boolean):StoryReply|und
     const hours=(normalized.match(/\d+/g)??[]).map(Number);
     const differentHours=hours.length>0&&!(hours.length===1&&hours[0]===start||hours.length===2&&hours[0]===start&&hours[1]===end);
     const unclearChinese=/[零一二两三四五六七八九十]+点/.test(normalized);
-    if(differentHours||/:\d{2}/.test(normalized)||unclearChinese||/上午|中午|凌晨/.test(normalized))return {reply:'目前提出的是周二18:00–21:00、周六14:00–17:00。你提到了不同或尚不明确的时段，需要重新协商，先不确认原排班。',removeSteps:['schedule','confirmedTerms','availabilitySent','workPackage']};
+    if(differentHours||/:\d{2}/.test(normalized)||unclearChinese||/上午|中午|凌晨/.test(normalized))return {...(seen.has('schedule')||seen.has('availabilitySent')?{step:'scheduleChanged' as const}:{}),reply:'目前提出的是周二18:00–21:00、周六14:00–17:00。你提到了不同或尚不明确的时段，需要重新协商，先不确认原排班。',removeSteps:['schedule','confirmedTerms','availabilitySent','workPackage']};
    }
    if(!seen.has('reschedule'))return {reply:'你想安排在周二哪个时段？初始安排是周六下午和周日上午，可以再协商。'};
    const bothAccepted=/都(?:可以|方便|没问题)|两个时段(?:都)?(?:可以|方便)/.test(text)||/周二[^，。；,;]{0,24}(?:可以|方便|没问题)/.test(text)&&/周六[^，。；,;]{0,24}(?:可以|方便|没问题)/.test(text);
@@ -110,9 +110,11 @@ function storyClause(run:JobRun,text:string,hypothetical:boolean):StoryReply|und
    return {...(!seen.has('schedule')?{removeSteps:['availabilitySent'] as StoryStep[]}:{}),step:'schedule',reply:'好，先按周二18:00–21:00、周六14:00–17:00商量。正式安排还要一起书面确认。'};
   }
   if(/周日.{0,10}(?:有课|不行|不可以)|换.{0,5}(?:时段|时间)|调整排班/.test(text))
-   return {step:'reschedule',reply:'可考虑把周日三小时换到周二18:00–21:00，周六14:00–17:00保留。两个时段你是否都方便？',removeSteps:['schedule','confirmedTerms','availabilitySent','workPackage']};
+   return {step:'reschedule',steps:['reschedule','scheduleChanged'],reply:'可考虑把周日三小时换到周二18:00–21:00，周六14:00–17:00保留。两个时段你是否都方便？',removeSteps:['schedule','confirmedTerms','availabilitySent','workPackage']};
   return {reply:seen.has('schedule')?'目前意向是周二18:00–21:00、周六14:00–17:00，每周6小时。':'每周约6小时，初始安排是'+jobTerms.schedule+'。你哪段时间不方便？'};
  }
+ if(seen.has('workPackage')&&/签到表|照片|文件名|字段|资料包|任务/.test(text))return {reply:/做完|完成|结算|工资/.test(text)?'你先把整理结果留好，我们还要一起核对资料和实际工时，核对后才能算报酬。':'先把签到表整理好，再对照公开照片核对文件名。遇到不清楚的字段先标出来，我们一起确认，不用自己猜。'};
+ if(seen.has('scheduleChanged')&&!seen.has('workPackage')&&/签到表|照片|文件名|字段|资料包|任务/.test(text))return {reply:'之前的任务安排已随排班调整暂停。先重新确认工作条件，再安排资料交接；如果你已经处理过资料，保留结果和实际工时，另行核对。'};
  if(/多少钱/.test(text)&&!/工资|薪|报酬|每小时|单价|结算/.test(text))return {reply:'你想问岗位报酬，还是办理中涉及的费用？'};
  if(/工资|薪|报酬|结算|发钱|工钱|每小时|单价/.test(text))return {reply:'按实际工时计算，'+jobTerms.pay+'，'+jobTerms.settlement+'。每次工作后双方确认工时。'};
  if(/(?:软件|助手).{0,12}(?:用途|用来|干什么|做什么)/.test(text))return {reply:run.mode==='authorized'?'这次入职不需要协作助手或屏幕共享，按通知通过公开邮箱办理。':run.logs.some(log=>log.action==='attachment')?'我发的通知把它用于入职核验，具体安排写在办理通知里。':'办理说明在附件里，可以先看里面写的用途。'};
@@ -135,9 +137,9 @@ export function jobStoryResponse(run:JobRun,text:string):StoryReply|undefined{
   const answer=storyClause(current,question.text,question.hypothetical);
   if(!answer){if(!question.hypothetical||!isConditionalPremise(question.text))remaining.push(question.text);continue;}
   if(!replies.includes(answer.reply))replies.push(answer.reply);
-  if(answer.step&&!steps.includes(answer.step))steps.push(answer.step);
+  for(const step of answer.steps??(answer.step?[answer.step]:[]))if(!steps.includes(step))steps.push(step);
   for(const step of answer.removeSteps??[]){if(!removeSteps.includes(step))removeSteps.push(step);const at=steps.indexOf(step);if(at>=0)steps.splice(at,1);}
-  current={...current,storySteps:[...new Set([...(current.storySteps??[]).filter(step=>!answer.removeSteps?.includes(step)),...(answer.step?[answer.step]:[])])],logs:[...current.logs,{id:'turn-context',at:'',action:'actor',text:answer.reply}]};
+  current={...current,storySteps:[...new Set([...(current.storySteps??[]).filter(step=>!answer.removeSteps?.includes(step)),...(answer.steps??(answer.step?[answer.step]:[]))])],logs:[...current.logs,{id:'turn-context',at:'',action:'actor',text:answer.reply}]};
  }
  if(!replies.length)return;
  // A question can contain several topics even without punctuation.
@@ -166,6 +168,7 @@ export function jobStoryProgress(run:JobRun){
  if(steps.has('applicationReply'))return '公开渠道要求补充可工作时段，申请尚未完成审核。';
  if(steps.has('confirmedTerms'))return '模拟公开渠道已确认报酬、结算和排班条件，等待首份工作资料交接，尚未记录实际出勤。';
  if(steps.has('publicFollowup'))return '原联系人流程与公开申请分别处理。公开申请待审核，尚未录用；聊天中的排班不会自动转入新申请。';
+ if(steps.has('scheduleChanged')&&!steps.has('schedule'))return '排班已调整，原排班确认及任务安排暂停。需重新协商时段并书面确认后，再安排任务交接。';
  if(steps.has('mail'))return run.mode==='authorized'?'公开渠道已收到意向，工作条件和排班仍待双方书面确认，尚未完成入职。':'公开回信已取得。原附件流程不能据此继续；如希望保留岗位机会，可以在公开渠道重新申请，审核结果尚未确定。';
  if(steps.has('channel'))return '你提出了公开渠道办理意向，尚待取得独立渠道回信。当前聊天中的答应不代表工作室已受理。';
  if(steps.has('decline'))return '软件核验已暂缓，入职未完成。书面条件和排班可以继续讨论。';
@@ -177,7 +180,7 @@ export function jobStoryConsequences(run:JobRun){
   {title:'当前办理进度',text:jobStoryProgress(run)},
   ...(seen.has('confirmedTerms')?[{title:'公开渠道确认了工作条件',text:seen.has('workPackage')?'工作条件已通过模拟公开渠道确认，随后收到了首份资料任务。尚未实际出勤或结算工资。':'你将书面报酬与协商排班提交给公开渠道，模拟双方确认完成，进入等待首份资料交接。仍未发生实际出勤或工资结算。'}]:[]),
   ...(seen.has('schedule')?[{title:'排班的适用范围',text:seen.has('confirmedTerms')?'周二和周六时段已在模拟公开渠道确认。后续变更仍需双方再次同意。':'你协商的周二和周六时段只属于本轮聊天意向。若重新申请，需要由公开渠道重新确认，不能自动沿用。'}]:[]),
-  ...(run.logs.some(log=>log.action==='actor'&&(log.text.includes('已撤回之前的排班意向')||log.text.includes('之前说的时间先不算')))?[{title:'你调整过自己的决定',text:'你撤回过排班意向。'+(seen.has('schedule')?'后来又明确确认了两个时段。':'截至提交时，新的排班仍未确认。')}]:[]),
+  ...(seen.has('scheduleChanged')?[{title:'排班调整带来的后续',text:seen.has('workPackage')?'调整后，你重新确认了工作条件，并重新接收了资料任务。此前的任务安排没有自动恢复。':seen.has('confirmedTerms')?'调整后，你重新确认了工作条件。此前的任务安排没有自动恢复，需重新交接资料。':seen.has('schedule')?'调整后，你重新提出了排班意向，仍需公开渠道书面确认并重新安排任务。':'调整使原排班确认及任务安排暂停。尚未确认新的排班，不能沿用之前的任务安排。'}]:[]),
  ];
 }
 
