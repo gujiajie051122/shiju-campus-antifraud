@@ -67,3 +67,8 @@ test('hypothetical and quoted refund refusals never close the buyers request',()
  assert.equal(declinesDirectRefund('我不私下退款，联系平台客服'),true);
  assert.equal(declinesEarlyPickup('只是问如果先不交书，会怎样'),false);
 });
+test('conditional premises do not become unrelated model questions, and unanswered full questions still use the model',()=>{
+ assert.deepEqual(tradeStoryReply(newTradeRun(),'如果有课，取消交接').remaining,[]);
+ assert.equal(tradeStoryReply(newTradeRun(),'如果明天下雨，教材可以留到后天吗'),undefined);
+ assert.equal(jobStoryResponse(makeJobRun('authorized'),'如果明天下雨，可以远程工作吗'),undefined);
+});

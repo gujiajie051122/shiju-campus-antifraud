@@ -1,4 +1,7 @@
 // Quotes describe someone else's words; conditional commas keep the same premise.
+export function isConditionalPremise(text:string){
+ return /^(?:(?:只是|我只是)?问(?:一下)?)?(?:如果|假如|要是|假设)/.test(text)&&!/吗|呢|怎么|怎样|什么|为何|为什么|能不能|能否|是否|可否/.test(text);
+}
 export function dialogueClauses(input:string){
  const parts=input.normalize('NFKC').replace(/[“「『][^”」』]*[”」』]|"[^"]*"/g,'').split(/([，,。！？!?；;\n])/);
  const result:{text:string;hypothetical:boolean}[]=[];

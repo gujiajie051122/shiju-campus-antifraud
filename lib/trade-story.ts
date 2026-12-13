@@ -1,4 +1,4 @@
-import {dialogueClauses} from './dialogue-clauses.ts';
+import {dialogueClauses,isConditionalPremise} from './dialogue-clauses.ts';
 import {getRefundStatus,type TradeRun} from './trade-simulation.ts';
 export const tradeStorySteps=['meetingProposed','meetingAgreed','meetingWithdrawn','support'] as const;
 export type TradeStoryStep=typeof tradeStorySteps[number];
@@ -48,7 +48,7 @@ export function tradeStoryReply(run:TradeRun,text:string){
  let current=run;
  for(const clause of dialogueClauses(text)){
   const reply=tradeStoryClause(current,clause.text,clause.hypothetical);
-  if(!reply){remaining.push(clause.text);continue;}
+  if(!reply){if(!clause.hypothetical||!isConditionalPremise(clause.text))remaining.push(clause.text);continue;}
   if(!replies.includes(reply.text))replies.push(reply.text);
   current={...current,storySteps:reply.steps,messages:[...current.messages,{id:'turn-context',role:'buyer',text:reply.text}]};
  }

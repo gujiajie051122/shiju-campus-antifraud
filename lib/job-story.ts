@@ -1,4 +1,4 @@
-import {dialogueClauses} from './dialogue-clauses.ts';
+import {dialogueClauses,isConditionalPremise} from './dialogue-clauses.ts';
 import type {JobRun,JobMode} from './job-workshop.ts';
 import {jobChatInput,jobTurnPlan,jobTurnReply} from './job-conversation.ts';
 
@@ -128,7 +128,7 @@ export function jobStoryResponse(run:JobRun,text:string):StoryReply|undefined{
  let current=run;
  for(const question of questions){
   const answer=storyClause(current,question.text,question.hypothetical);
-  if(!answer){remaining.push(question.text);continue;}
+  if(!answer){if(!question.hypothetical||!isConditionalPremise(question.text))remaining.push(question.text);continue;}
   if(!replies.includes(answer.reply))replies.push(answer.reply);
   if(answer.step&&!steps.includes(answer.step))steps.push(answer.step);
   for(const step of answer.removeSteps??[]){if(!removeSteps.includes(step))removeSteps.push(step);const at=steps.indexOf(step);if(at>=0)steps.splice(at,1);}
