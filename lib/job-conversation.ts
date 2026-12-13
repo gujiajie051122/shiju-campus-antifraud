@@ -176,6 +176,8 @@ export function askedJobRequirements(input:JobChatInput){
 
 export function jobTurnReply(input:JobChatInput,selection=jobTurnPlan(input)):string{
  const menu=jobAnswerMenu(input);
+ const learningExtras=input.mode==='learning'?selection.filter(id=>['pay','work','time','contactResult','directoryResult','contactProof'].includes(id)).map(id=>menu[id]).filter(Boolean).join('\n\n'):'';
+ const withLearningExtras=(reply:string)=>[reply,learningExtras].filter(Boolean).join('\n\n');
  if(selection.includes('refuse'))return '好，那就聊到这里，我不再继续联系你。';
  if(input.mode==='authorized'){
   const details=askedJobRequirements(input);
@@ -191,8 +193,8 @@ export function jobTurnReply(input:JobChatInput,selection=jobTurnPlan(input)):st
   }
  }
  if(jobRequirementDeclined(input)){
-  if(asksTrainingFeeRefund(input,selection))return '退费这件事，我现在给不了承诺。';
-  if(asksTrainingFeeTiming(input,selection))return '附件写的是培训前办理费用，培训结束后再排任务。你已经说了不办，我这边就不安排这一步。';
+  if(asksTrainingFeeRefund(input,selection))return withLearningExtras('退费这件事，我现在给不了承诺。');
+  if(asksTrainingFeeTiming(input,selection))return withLearningExtras('附件写的是培训前办理费用，培训结束后再排任务。你已经说了不办，我这边就不安排这一步。');
   const answers=selection.filter(id=>!['requirement','clarification','unknown','greeting'].includes(id)).map(id=>menu[id]).filter(Boolean);
   const acknowledged=declinesJobStep(input.text)?'好，你提到的这一步我不安排。':'';
   if(!answers.length&&selection.includes('requirement')&&input.opened&&input.mode==='learning'&&/培训/.test(input.text))
@@ -211,12 +213,12 @@ export function jobTurnReply(input:JobChatInput,selection=jobTurnPlan(input)):st
  if(asksTrainingFeeTiming(input,selection)){
   const sequence='我这边先安排岗前培训，培训完再排任务。298元是培训费，按这份安排要在培训开始前办理。';
   const next=asksTrainingFeeRefund(input,selection)?'如果最后不做，我现在也给不了你退费承诺。':'你是想先问一下培训安排，还是再考虑一下？';
-  return sequence+next;
+  return withLearningExtras(sequence+next);
  }
  if(asksTrainingFeeRefund(input,selection)){
   const content=/培训.{0,8}(?:学什么|内容|大纲)|(?:学什么|内容|大纲).{0,6}培训/.test(input.text)
    ?'培训主要是岗位流程和资料整理，具体内容会另行通知。':'';
-  return content+'如果你最后不做，我这边现在也给不了你退费承诺。';
+  return withLearningExtras(content+'如果你最后不做，我这边现在也给不了你退费承诺。');
  }
  if(input.mode==='authorized'){
   if(!selection.includes('refuse')&&/愿意|同意|下一步|怎么操作|可以继续/.test(input.text))return menu.requirement;
@@ -226,7 +228,7 @@ export function jobTurnReply(input:JobChatInput,selection=jobTurnPlan(input)):st
   if(/担心|不放心|保证|怕.*骗/.test(input.text)&&input.opened)return input.mode==='learning'?'我这边发的是岗前培训说明，但没有另外的担保或退款约定可提供。你提到费用方面的顾虑，我暂时给不了额外保证。':'我发的是协作助手核验通知，但没有另外的流程授权证明可提供。你提到共享方面的顾虑，我暂时给不了额外保证。';
   if(/钱不够|没钱|能不能先|先开始工作/.test(input.text))return input.opened?(input.mode==='learning'?'按我发的说明，是先培训再安排任务，不能直接跳过培训。我这里没有先工作后培训的安排。':'我这边安排的是先确认入职事项，再对接工作。'):'具体办理要求在附件里，你先看看，再告诉我哪一步有顾虑。';
   if(/愿意|同意|下一步|怎么操作|可以继续/.test(input.text))return menu.requirement;
-  if(/详细|再说|讲清/.test(input.text)&&selection.includes('pay'))return '我还没给出书面的报酬单价和结算周期，所以现在没法算具体能拿多少，也不能向你承诺日结。';
+  if(input.storyVersion!==2&&/详细|再说|讲清/.test(input.text)&&selection.includes('pay'))return '我还没给出书面的报酬单价和结算周期，所以现在没法算具体能拿多少，也不能向你承诺日结。';
  }
  return selection.map(id=>menu[id]??menu.unknown).join('\n\n');
 }

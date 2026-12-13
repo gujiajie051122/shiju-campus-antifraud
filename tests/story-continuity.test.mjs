@@ -46,7 +46,7 @@ test('trade negotiation preserves payment condition, accepts context, and can be
  run=tradeSay(run,'在图书馆见');run=tradeSay(run,'好的');
  assert.ok(run.storySteps.includes('meetingAgreed'));assert.ok(!run.storySteps.includes('meetingWithdrawn'));
  const restored=readTradeHistory(JSON.stringify({version:1,runs:[run]}))[0];
- assert.deepEqual(restored.storySteps,run.storySteps);assert.match(tradeStoryReview(run).join(' '),/尚未约定时间/);
+ assert.deepEqual(restored.storySteps,run.storySteps);assert.match(tradeStoryReview(run).join(' '),/具体时间以双方后续确认/);
  assert.deepEqual(tradeStoryReply(run,'如果在图书馆见面呢').steps,run.storySteps);
 });
 test('platform follow-up reflects all four states without changing payment or refund status',()=>{

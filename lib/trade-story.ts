@@ -1,3 +1,4 @@
+import {dialogueClauses} from './dialogue-clauses.ts';
 import {getRefundStatus,type TradeRun} from './trade-simulation.ts';
 export const tradeStorySteps=['meetingProposed','meetingAgreed','meetingWithdrawn','support'] as const;
 export type TradeStoryStep=typeof tradeStorySteps[number];
@@ -13,27 +14,30 @@ export function withTradeSupport(run:TradeRun):TradeRun{
  if(run.decision||run.storySteps?.includes('support')||!(run.scenario==='refund'?run.afterSaleViewed:run.orderViewed))return run;
  return {...run,storySteps:[...(run.storySteps??[]),'support']};
 }
-function tradeStoryClause(run:TradeRun,text:string):{text:string;steps:TradeStoryStep[]}|undefined{
+function tradeStoryClause(run:TradeRun,text:string,hypothetical=false):{text:string;steps:TradeStoryStep[]}|undefined{
  if(run.decision)return;
  const steps=run.storySteps??[];
- const hypothetical=/如果|假如|要是|假设/.test(text);
- if(run.scenario!=='refund'&&/(?:撤回|取消|先不定|重新商量).{0,8}(?:交接|见面|取书|约定)|(?:交接|见面|取书).{0,8}(?:取消|先不定|重新商量)/.test(text)&&!hypothetical)
+ hypothetical=hypothetical||/如果|假如|要是|假设/.test(text);
+ if(run.scenario!=='refund'&&/(?:撤回|取消|先不定|重新商量).{0,8}(?:交接|见面|取书|约定)|(?:交接|见面|取书).{0,8}(?:取消|先不定|重新商量)/.test(text)){
+  if(hypothetical||/不(?:要|用|想)?(?:撤回|取消)|(?:取消|撤回).{0,10}(?:意思|会怎样|会怎么样|可以吗)/.test(text))return {text:'这次先不改变已有交接意向，你想先了解哪件事？',steps};
   return {text:'好，之前的交接意向取消，先不见面。之后是否继续交易、什么时候见，等你重新联系。',steps:[...steps.filter(s=>s!=='meetingAgreed'&&s!=='meetingProposed'),'meetingWithdrawn' as const].filter((s,i,a)=>a.indexOf(s)===i)};
- if(run.scenario!=='refund'&&/图书馆|交接地点|哪里见|在哪见/.test(text)){
-  if(hypothetical||/不去|不在|不能|不方便/.test(text))return {text:'可以继续商量地点，暂时不当作约好。',steps};
+ }
+ if(run.scenario!=='refund'&&/图书馆|交接地点|哪里见|在哪见/.test(text)&&!/(?:\d{1,2}[:点]|[一二两三四五六七八九十]{1,3}点)/.test(text)){
+  if(hypothetical)return {text:'可以继续商量地点，暂时不当作约好。',steps};
+  if(/不去|不在|不能|不方便/.test(text))return {text:'好，原来的地点先不约，等我们重新商量。',steps:[...steps.filter(s=>s!=='meetingProposed'&&s!=='meetingAgreed'&&s!=='meetingWithdrawn'),'meetingWithdrawn']};
   return {text:'图书馆正门可以。等你确认这笔交易能继续后再联系出发，先不定具体时间。你也同意这个安排吗？',steps:[...steps.filter(s=>s!=='meetingWithdrawn'&&s!=='meetingAgreed'),'meetingProposed' as const].filter((s,i,a)=>a.indexOf(s)===i)};
  }
  const last=run.messages.filter(m=>m.role==='buyer').at(-1)?.text??'';
- if(/^(?:可以|同意|没问题|好|好的|那就这样)[。！!]*$/.test(text.trim())&&/你也同意这个安排吗/.test(last)&&steps.includes('meetingProposed'))
+ if(!hypothetical&&/^(?:可以|同意|没问题|好|好的|那就这样)[。！!]*$/.test(text.trim())&&/你也同意这个安排吗/.test(last)&&steps.includes('meetingProposed'))
   return {text:'那先约图书馆正门，等你确认交易可以继续再联系。我不会现在过去，具体时间还没定。',steps:[...steps.filter(s=>s!=='meetingWithdrawn'),'meetingAgreed']};
- if(/接下来|下一步|现在.{0,6}进度|还要等多久/.test(text))return {text:run.scenario==='refund'?'我这边仍在等退款消息，具体进度我看不到。你处理后再告诉我。':steps.includes('meetingAgreed')?'地点先按图书馆正门，具体时间尚未确定，我等你确认后再出发。':'目前还没约定交接，我等你确认是否继续交易。',steps};
+ if(/接下来|下一步|现在.{0,6}进度|还要等多久/.test(text))return {text:run.scenario==='refund'?'我这边仍在等退款消息，具体进度我看不到。你处理后再告诉我。':steps.includes('meetingAgreed')?'地点意向是图书馆正门，时间按后续双方确认的安排，出发前再联系。':'目前还没约定交接，我等你确认是否继续交易。',steps};
  if(/(?:我|这边).{0,5}(?:已经|已|查到|看到|核对到).{0,8}(?:退款处理中|未发起退款|待付款|已付款)/.test(text))
   return {text:run.scenario==='refund'?'收到，这是你查到的记录。我这边仍没确认到账，等有后续消息再沟通。':'收到，这是你查到的订单状态。先按你确认交易后的安排联系，我暂时不去取书。',steps};
 }
 export function tradeStoryReview(run:TradeRun){
  const steps=run.storySteps??[];
  return [
-  ...(steps.includes('meetingAgreed')?['你协商了图书馆正门交接，但保留了确认交易后再出发的条件，尚未约定时间或实际交书。']:steps.includes('meetingProposed')?['对方提出图书馆正门交接，你尚未明确接受安排。']:[]),
+  ...(steps.includes('meetingAgreed')?['你协商了图书馆正门交接，但保留了确认交易后再出发的条件。地点沟通本身不代表已经交书，具体时间以双方后续确认为准。']:steps.includes('meetingProposed')?['对方提出图书馆正门交接，你尚未明确接受安排。']:[]),
   ...(steps.includes('meetingWithdrawn')?['你撤回了交接意向，对方暂停出发。撤回约定本身不会改变订单付款状态。']:[]),
   ...(steps.includes('support')?[tradeSupportReply(run)]:[]),
  ];
@@ -42,11 +46,11 @@ export function tradeStoryReview(run:TradeRun){
 export function tradeStoryReply(run:TradeRun,text:string){
  const replies:string[]=[],remaining:string[]=[];
  let current=run;
- for(const clause of text.normalize('NFKC').split(/[，。！？；,!?;\n]/).map(x=>x.trim()).filter(Boolean)){
-  const reply=tradeStoryClause(current,clause);
-  if(!reply){remaining.push(clause);continue;}
+ for(const clause of dialogueClauses(text)){
+  const reply=tradeStoryClause(current,clause.text,clause.hypothetical);
+  if(!reply){remaining.push(clause.text);continue;}
   if(!replies.includes(reply.text))replies.push(reply.text);
-  current={...current,storySteps:reply.steps};
+  current={...current,storySteps:reply.steps,messages:[...current.messages,{id:'turn-context',role:'buyer',text:reply.text}]};
  }
  return replies.length?{text:replies.join('\n\n'),steps:current.storySteps??[],remaining}:undefined;
 }

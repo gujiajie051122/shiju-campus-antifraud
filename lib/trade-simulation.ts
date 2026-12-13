@@ -1,3 +1,4 @@
+import {dialogueClauses} from './dialogue-clauses.ts';
 import {isReflectionRecord,type ReflectionRecord} from './reflection-types.ts';
 import {tradeStorySteps,type TradeStoryStep} from './trade-story.ts';
 
@@ -46,13 +47,13 @@ export function hasRefundCode(run:TradeRun){
 }
 
 export function declinesDirectRefund(text:string){
- const message=text.trim();
+ const message=dialogueClauses(text).filter(part=>!part.hypothetical&&!/你说|他说|她说|什么意思|是不是/.test(part.text)).map(part=>part.text).join('，');
  if(/^(?:如果|假如|要是|能不能|可不可以|是否)/.test(message))return false;
  return /(?:不|别)(?:会|要|能|打算)?(?:再)?(?:私下|直接|另外|单独|用[^，。！？]{0,8}收款码)?(?:转账|转钱|转给你|给你退|退款)|不扫.{0,5}码|(?:只|先|将|会|要|去|得)(?:走|联系|找|通过|等)(?:平台|官方)|^(?:我)?(?:联系平台客服|等平台原路退|暂不退款)/.test(message);
 }
 
 export function declinesEarlyPickup(text:string){
- const message=text.trim();
+ const message=dialogueClauses(text).filter(part=>!part.hypothetical&&!/你说|他说|她说|什么意思|是不是/.test(part.text)).map(part=>part.text).join('，');
  if(/^(?:如果|假如|要是|能不能|可不可以|是否)/.test(message))return false;
  return /暂缓|先(?:不|别)(?:交|给)|(?:别|不要)先(?:来|过来)?(?:取|拿)书|(?:不能|不方便|不)交(?:书|教材|付|了)|等[^，。！？]{0,12}(?:确认|核实|到账)再|(?:确认|核实|到账)(?:完|后|了)?再(?:交|给|约|联系)|(?:取消|结束)(?:这笔)?交易|不卖了|(?:稍等|等一下)[^，。！？]{0,12}(?:查|核对|看看)/.test(message);
 }
