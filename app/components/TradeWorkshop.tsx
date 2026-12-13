@@ -9,6 +9,7 @@ import {ReviewRunPicker} from './ReviewRunPicker';
 import {prepareTradeImage,tradeImageTypes} from '@/lib/trade-image';
 import {requestTradeWorkshopReply,WorkshopChatBusy} from '@/lib/workshop-chat-client';
 import type {TradeChat} from '@/lib/trade-dialogue';
+import {tradeNextEvents,canAdvanceTradeEvent,advanceTradeEvent} from '@/lib/story-events';
 import {tradeStoryReply,tradeStoryReview,tradeSupportReply,withTradeSupport} from '@/lib/trade-story';
 import {validateContextSelection} from '@/lib/reflection-context';
 import type {ReflectionRecord} from '@/lib/reflection-types';
@@ -350,6 +351,7 @@ export function TradeWorkshop(){
      {(refund?run.afterSaleViewed:run.orderViewed)&&<details className="trade-panel">
       <summary>订单后续与平台联系</summary>
       {!run.storySteps?.includes('support')?<button type="button" className="trade-secondary" disabled={busy} onClick={()=>{const current=active.current;if(current&&!pending.current)persist(withTradeSupport(current));}}>向平台查询本笔订单</button>:<p style={{whiteSpace:'pre-line'}}>{tradeSupportReply(run)}</p>}
+      {tradeNextEvents.filter(event=>canAdvanceTradeEvent(run,event)).map(event=><button type="button" className="trade-secondary" key={event} disabled={busy} onClick={()=>{const current=active.current;if(current&&!pending.current)persist(advanceTradeEvent(current,event));}}>{event==='supportFollowup'?'推进至平台查询后续（模拟）':'约定当面验书（模拟）'}</button>)}
       {tradeStoryReview(run).filter(text=>!text.startsWith('平台客服')).map(text=><p key={text}>{text}</p>)}
      </details>}
      {view==='messages'?<div className="trade-market-content">

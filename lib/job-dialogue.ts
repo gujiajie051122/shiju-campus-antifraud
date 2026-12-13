@@ -28,7 +28,7 @@ export async function generateJobChat(input:JobChatInput,config:ModelConfig|null
  try{
   const fast=/^qwen/i.test(config.model)?{...config,enableThinking:false}:config;
   const prompt=input.mode==='authorized'?AUTHORIZED_JOB_ROLE_PROMPT:JOB_ROLE_PROMPT;
-  const output=await completeJSON(fast,prompt,jobRoleContext(input),{type:'object',properties:{reply:{type:'string'}},required:['reply'],additionalProperties:false},'job_role_turn',signal,transport);
+  const output=await completeJSON(fast,prompt+'用日常聊天说法回应当轮问题，不把人物说成系统，不说“本轮”“未登记”“状态已更新”。有不明白的地方用一句自然的追问澄清。不得因此新增事实、透露未读材料或给出反诈提示。',jobRoleContext(input),{type:'object',properties:{reply:{type:'string'}},required:['reply'],additionalProperties:false},'job_role_turn',signal,transport);
   received=true;
   if(validJobRoleReply(output,input,plan))return {reply:output.reply.trim(),engine:'model' as const};
   const raw=(output as {reply?:unknown}|null)?.reply;

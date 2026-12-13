@@ -1,3 +1,4 @@
+import {validTradeNextEvents} from './story-events.ts';
 import {tradeStorySteps,tradeStoryReview,type TradeStoryStep} from './trade-story.ts';
 import {validateContextSelection,type Evidence,type Focus,type ReasonFocus,type ReflectionContext} from './reflection-context.ts';
 import {isReflectionRecord,type ReflectionRecord} from './reflection-types.ts';
@@ -37,7 +38,8 @@ export function parseTradeReviewInput(value:unknown):TradeReviewInput|null{
  if((v.scenario!=='delivery'&&v.scenario!=='refund')||!Array.isArray(v.actions)||v.actions.length>evidenceKinds.length
   ||new Set(v.actions).size!==v.actions.length||v.actions.some(kind=>!evidenceKinds.includes(kind))
   ||(v.actions.includes('afterSale')&&(v.scenario!=='refund'||!v.actions.includes('order'))))return null;
- if(v.storySteps!==undefined&&(!Array.isArray(v.storySteps)||new Set(v.storySteps).size!==v.storySteps.length||v.storySteps.some(step=>!tradeStorySteps.includes(step))||v.storySteps.includes('meetingAgreed')&&!v.storySteps.includes('meetingProposed')||v.storySteps.includes('meetingWithdrawn')&&(v.storySteps.includes('meetingProposed')||v.storySteps.includes('meetingAgreed'))||v.scenario==='refund'&&v.storySteps.some(step=>step!=='support')||v.storySteps.includes('support')&&!v.actions.includes(v.scenario==='refund'?'afterSale':'order')))return null;
+ if(v.storySteps!==undefined&&(!Array.isArray(v.storySteps)||new Set(v.storySteps).size!==v.storySteps.length||v.storySteps.some(step=>!tradeStorySteps.includes(step))||v.storySteps.includes('meetingAgreed')&&!v.storySteps.includes('meetingProposed')||v.storySteps.includes('meetingWithdrawn')&&(v.storySteps.includes('meetingProposed')||v.storySteps.includes('meetingAgreed'))||v.scenario==='refund'&&v.storySteps.some(step=>step!=='support'&&step!=='supportFollowup')||v.storySteps.includes('support')&&!v.actions.includes(v.scenario==='refund'?'afterSale':'order')))return null;
+ if(!validTradeNextEvents(v.scenario==='refund'?'refund':undefined,v.orderStatus,v.storySteps??[]))return null;
  const scenario=v.scenario==='refund'?'refund':undefined;
  const hasPaymentStatus=!scenario&&v.actions.includes('order');
  if(hasPaymentStatus?(v.orderStatus!=='paid'&&v.orderStatus!=='unpaid'):v.orderStatus!==undefined)return null;

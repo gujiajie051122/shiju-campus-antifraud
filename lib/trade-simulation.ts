@@ -1,3 +1,4 @@
+import {validTradeNextEvents} from './story-events.ts';
 import {dialogueClauses} from './dialogue-clauses.ts';
 import {isReflectionRecord,type ReflectionRecord} from './reflection-types.ts';
 import {tradeStorySteps,type TradeStoryStep} from './trade-story.ts';
@@ -190,6 +191,7 @@ function validTradeRun(value:unknown):value is TradeRun{
    &&(m.hasImage===undefined||(m.role==='seller'&&m.hasImage===true))
    &&(m.refundCode===undefined||(run.scenario==='refund'&&m.role==='buyer'&&m.refundCode===true))
    &&(m.at===undefined||(typeof m.at==='string'&&Number.isFinite(Date.parse(m.at))))))return false;
+ if(!validTradeNextEvents(run.scenario,run.orderViewed?run.payment:undefined,run.storySteps??[]))return false;
  const decision=run.decision;
  if(run.completedAt!==undefined&&(!decision||typeof run.completedAt!=='string'||!Number.isFinite(Date.parse(run.completedAt))))return false;
  if(run.reflection!==undefined&&(!decision||!isReflectionRecord(run.reflection)))return false;

@@ -1,3 +1,4 @@
+import {validJobNextEvents} from './story-events.ts';
 import {explainJobFinding,jobBasisFeedback,jobBasisLabels,jobContactAuthorized,jobEvidence,jobFindingLabels,jobModes,jobStories,jobReview,jobActionLabels,validJobBasis,type JobRun,type JobMode,type JobAction,type JobBasis,type JobDecision,type JobFinding} from './job-workshop.ts';
 import {storySteps,jobStoryReview,jobStoryFacts,type StoryStep} from './job-story.ts';
 import {reflectionContext,type DecisionReview,type ReflectionContext,type Focus,type Evidence,type ReasonFocus} from './reflection-context.ts';
@@ -36,6 +37,7 @@ export function parseJobReviewInput(value:unknown):JobReviewInput|null{
  if(v.storySteps?.includes('schedule')&&!v.storySteps.includes('reschedule'))return null;
  if(v.storySteps?.includes('mail')&&!v.storySteps.includes('channel'))return null;
  if(v.storySteps?.includes('publicFollowup')&&!v.storySteps.includes('mail'))return null;
+ if(!validJobNextEvents(v.mode,v.storySteps??[]))return null;
  const ids=new Set(['trace','job-submitted-finding']),kinds=new Set<string>();const parsed:JobReviewInput['actions']=[];
  for(const a of v.actions){
   if(!a||typeof a.id!=='string'||!(/^[\w-]{1,80}$/).test(a.id)||ids.has(a.id)||kinds.has(a.action)||![...actions,'decision'].includes(a.action))return null;
@@ -79,7 +81,7 @@ function jobDecisionReview(run:JobRun):DecisionReview{
   :!evidence.attachment?'打开入职附件，对照它和岗位公开目录中的办理要求。'
   :basisNotes.length?'提交时，把授权判断对应到名单，把办理流程判断同时对应到公开目录和附件。'
   :trackedConflict?'保留查到的冲突，并通过工作室公开渠道确认下一步。'
-  :run.storySteps?.includes('confirmedTerms')?'按已确认条件等待首份工作资料交接；实际工时仍需逐次确认。':'若决定继续，通过公开邮箱确认入职意向，开工前书面确认报酬和结算。';
+  :run.storySteps?.includes('workPackage')?'按任务说明核对资料，遇到不清楚的字段先确认；实际工时逐次确认。':run.storySteps?.includes('confirmedTerms')?'按已确认条件等待首份工作资料交接；实际工时仍需逐次确认。':'若决定继续，通过公开邮箱确认入职意向，开工前书面确认报酬和结算。';
  return {checked,cited,decision,assessment,next};
 }
 
