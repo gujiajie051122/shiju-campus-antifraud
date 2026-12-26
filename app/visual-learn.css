@@ -1,0 +1,207 @@
+/* Learning center – scoped to the three learning views, including review entry points. */
+.learning-page .learn-tabs button {color:var(--sj-muted)}
+.learning-page .learn-tabs button[aria-pressed=true] {color:var(--sj-teal);border-color:currentColor;font-weight:600}
+.learning-page .learn-tabs button:hover {color:var(--sj-teal)}
+.learning-page :is(.pb-search,.library-search,.knowledge-composer):focus-within {
+  border-color:#267560;
+  box-shadow:none;
+  outline:2px solid #267560;
+  outline-offset:1px;
+}
+.learning-page .pb-search input:focus-visible {outline:none}
+.learning-page :is(.pb-start,.pb-session) button:not(:disabled):hover {text-decoration:underline;text-underline-offset:3px}
+.learning-page :is(.pb-primary,.knowledge-compose-actions button):not(:disabled):hover {background:var(--sj-teal)}
+.learning-page :is(.pb-map button,.pb-material h2,.practice-heading,.pb-summary h1,.pb-explanation h2,.knowledge-question h2,.learning-toolbar-label) {scroll-margin-block:24px}
+.learning-page .learn-tabs,.learning-page .library-edition .learning-toolbar {margin-bottom:18px}
+.learning-page.is-practice .learn-tabs {margin-bottom:0}
+
+/* Keep course progress distinct from resource counts. */
+.learning-page .library-edition .library-progress-note {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:4px 14px;
+  font-size:13px;
+}
+.library-progress-note b {color:var(--sj-teal);font-variant-numeric:tabular-nums}
+.library-progress-note progress {
+  width:110px;
+  height:6px;
+  border:0;
+  border-radius:3px;
+  overflow:hidden;
+  background:#e4ece8;
+  accent-color:var(--sj-teal);
+}
+.library-progress-note progress::-webkit-progress-bar {background:#e4ece8}
+.library-progress-note progress::-webkit-progress-value {background:var(--sj-teal)}
+.library-progress-note progress::-moz-progress-bar {background:var(--sj-teal)}
+.learning-page .library-edition .format-nav button {font-size:14px;color:var(--sj-muted)}
+.learning-page .library-edition .format-nav button[aria-pressed=true] {color:#8b491c;font-weight:600;box-shadow:inset 0 -2px currentColor}
+.learning-page .library-edition .format-nav button:hover {color:#81411c}
+.library-edition .library-feature>.library-text-course:first-child>.library-cover {aspect-ratio:3/2;background:#f6f4ee}
+@media(min-width:801px) {
+  .library-edition .library-feature:not(.library-feature--single):has(>.library-text-course:first-child) {
+    grid-template-columns:minmax(0,.92fr) minmax(0,1.08fr);
+  }
+  .learning-page .reading-context .reading-selector {max-width:clamp(220px,23vw,320px)}
+}
+.library-edition .library-feature>.library-text-course:first-child>.library-cover img {object-fit:contain}
+.learning-page .library-edition .library-course {min-width:0}
+.learning-page .library-edition .library-course p,.learning-page .library-edition .library-note,
+.learning-page .library-edition .format-nav .library-result-count {color:var(--sj-muted);font-size:13px}
+.learning-page .library-pagination>span[aria-hidden] {width:auto;margin:0}
+.learning-page .library-pagination button {min-height:40px;min-width:40px;font-size:14px}
+.learning-page .library-pagination .library-page-total {font-size:13px}
+.learning-page .library-edition .library-cover>b {background:#15523e;color:white}
+.learning-page .library-edition .library-search input::placeholder {color:#5d7180}
+
+/* Chapter tabs, navigation and zoomed material. */
+.learning-page .reading-context {top:72px}
+.learning-page .reading-context select {min-height:40px;font-size:14px}
+.learning-page .reading-course .reading-chapters button {width:100%}
+.learning-page .reading-course .reading-chapters button[aria-selected=true] {background:#fbf4ec;color:#844016}
+.learning-page .reading-course .reading-chapters button:focus-visible {outline-offset:-3px}
+.learning-page .reading-course :is(.reading-section,.reading-guide,.reading-options label,.reading-panel-zoom,.reading-feedback-status) {scroll-margin-top:194px}
+.learning-page .reading-course .reading-pagination>.learn-primary {color:#fff;border-color:transparent;background:var(--sj-teal)}
+.learning-page .reading-course .reading-pagination>.learn-primary:hover {background:#113f31}
+.learning-page .reading-course .reading-pagination>button:only-child {max-width:100%}
+.learning-page .reading-course .reading-options label:focus-within {outline:2px solid #167795;outline-offset:2px}
+.learning-page :is(.reading-lightbox-toolbar>button,.reading-resources summary,.reading-resources>div button,.reading-feedback-status button,.reading-panel-zoom,.reading-scene-transcript>header>button,.reading-breadcrumb>button) {min-height:42px;font-size:14px}
+.learning-page .reading-lightbox-toolbar>button {min-width:44px;justify-content:center;align-items:center}
+.learning-page .reading-lightbox {overscroll-behavior:contain}
+.learning-page .reading-course :is(.reading-guide h1,.reading-section h2) {text-wrap:balance}
+
+/* Practice filters and answer map. */
+.learning-page :is(.pb-home,.pb-session) {--pb-muted:var(--sj-muted)}
+.learning-page .pb-start p,.learning-page .pb-heading small,
+.learning-page .pb-prompt .pb-skill,.learning-page .pb-prompt-label>span,.learning-page .pb-submit-note,
+.learning-page .pb-material small,.learning-page .pb-explanation>small {font-size:13px;color:var(--sj-muted)}
+.learning-page .pb-search input {font-size:16px;color:var(--sj-ink)}
+.learning-page .pb-map button {font-size:13px;min-height:40px}
+.learning-page .pb-map button:focus-visible {outline:3px solid #167795}
+.learning-page .pb-map button[aria-current=step] {outline-color:#945328}
+.learning-page .pb-filters small {font-size:12px;font-variant-numeric:tabular-nums}
+.learning-page .pb-topic-heading {flex-wrap:wrap;gap:8px 14px}
+.learning-page .pb-topic-heading>span {font-size:13px}
+.learning-page .pb-sources {gap:4px 16px}
+.learning-page :is(.pb-sources a,.pb-sources button,.pb-explanation header button,.pb-empty button) {display:inline-flex;align-items:center;min-height:42px;font-size:14px}
+.learning-page .pb-session .pb-options label {min-width:0}
+.learning-page .pb-session :is(.pb-sample,.pb-material p,.pb-options label,.pb-explanation) {overflow-wrap:anywhere}
+.learning-page .pb-map {top:20px}
+
+/* Knowledge questions, citations and history. */
+.learning-page .knowledge-main {min-width:0}
+.learning-page .knowledge-composer {border-color:#b9cac5;border-radius:8px}
+.learning-page .knowledge-composer textarea {font-size:16px}
+.learning-page .knowledge-key-hint {margin-left:12px}
+.learning-page .knowledge-compose-actions small,.learning-page .knowledge-discover small,
+.learning-page .knowledge-v2 .knowledge-discover>p,.learning-page .knowledge-history small {font-size:13px;color:var(--sj-muted)}
+.learning-page .knowledge-discover strong {font-size:15px}
+.learning-page .knowledge-compose-actions button {min-height:44px;font-size:14px}
+.learning-page .knowledge-history-item,.learning-page .learn-pending,
+.learning-page .learn-response {overflow-wrap:anywhere;min-width:0}
+.learning-page .knowledge-history-item {white-space:normal;text-align:left}
+.learning-page .knowledge-v2.has-thread .knowledge-history {position:sticky;top:16px;align-self:start;max-height:calc(100dvh - 32px);overflow:auto;padding-bottom:10px}
+.learning-page .learn-response .learn-sources summary {padding-block:10px;cursor:pointer}
+.learning-page .learn-response .learn-sources button,.learning-page .learn-followups button {min-height:40px}
+.learning-page .knowledge-v2 .learn-exchange {scroll-margin-top:24px}
+.learning-page .knowledge-discover nav button {font-size:14px}
+@media(max-width:900px) {
+  .learning-page .pb-home .pb-topics {grid-template-columns:1fr}
+}
+@media(max-width:760px) {
+  .learning-page .knowledge-mobile-tools:not([hidden]) {display:flex;gap:12px;align-items:center;justify-content:space-between;margin:0 0 20px}
+  .learning-page .knowledge-mobile-tools select {border:1px solid #bccbd1;border-radius:5px;padding:6px 9px;min-height:44px;font-size:16px;width:100%;min-width:0;text-overflow:ellipsis}
+  .learning-page .knowledge-mobile-tools button {flex:none;display:inline-flex;align-items:center;gap:6px;color:var(--sj-teal);border-radius:5px;border:1px solid #b2cec5;padding:6px 12px;min-height:44px;font-size:14px}
+  .learning-page .knowledge-key-hint {display:none}
+  .learning-page .pb-map>div {gap:8px}
+}
+@media(max-width:740px), (max-height:520px) {
+  .learning-page.is-micro-reading .site-nav {position:relative}
+  .learning-page .reading-context {top:0}
+  .learning-page .reading-course :is(.reading-section,.reading-guide,.reading-options label,.reading-panel-zoom,.reading-feedback-status) {scroll-margin-top:164px}
+}
+@media(max-height:520px) {
+  .learning-page .reading-context {position:static}
+  .learning-page .reading-course :is(.reading-section,.reading-guide,.reading-options label,.reading-panel-zoom,.reading-feedback-status) {scroll-margin-top:8px}
+}
+@media(max-width:640px) {
+  .learning-page .library-edition .library-topics {
+    display:grid;
+    grid-template-columns:repeat(12,minmax(0,1fr));
+    gap:6px;
+    margin-top:0;
+    padding:0 0 13px;
+  }
+  .learning-page .library-edition .library-topics button {
+    grid-column:span 3;
+    min-height:42px;
+    font-size:clamp(13px,3.7vw,14px);
+    padding:4px 0;
+  }
+  .learning-page .library-edition .library-topics button:nth-child(n+5) {grid-column:span 4}
+  .learning-page .library-edition .library-progress-note progress {flex:1;min-width:60px}
+  .learning-page .library-edition .library-progress-note span:last-child {width:100%}
+  .learning-page .library-edition .format-nav {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding:7px 0 12px}
+  .learning-page .library-edition .format-nav button {min-height:42px}
+  .learning-page .library-edition .library-grid>.library-course {grid-template-columns:36% minmax(0,1fr);column-gap:12px}
+  .learning-page .library-edition .library-course small,
+  .learning-page .library-edition .library-course p {font-size:12px}
+  .learning-page .library-edition .library-cover>b {top:5px;bottom:auto;right:5px}
+  .learning-page .library-pagination {gap:3px}
+  .learning-page .library-pagination button {min-width:32px;width:10%;padding:0}
+  .learning-page .library-pagination .library-page-total {width:100%;text-align:center}
+  .learning-page .reading-context select {font-size:16px;min-height:44px}
+  .learning-page .reading-breadcrumb {padding:0 0 4px;gap:2px 10px}
+  .learning-page .reading-course .reading-chapters button {font-size:clamp(12px,3.4vw,14px)}
+  .learning-page .reading-course .reading-pagination button {flex:1;max-width:none;padding:9px 7px;text-align:center;font-size:13px}
+  .learning-page .reading-course .reading-pagination button:only-child {flex:auto}
+  .learning-page .reading-course .reading-pagination svg {flex-shrink:0}
+  .learning-page .reading-meta {flex-wrap:wrap;font-size:12px;gap:4px 8px}
+  .learning-page .reading-course :is(.reading-caption,.reading-eyebrow,.reading-photo-caption,.reading-crumb-topic,.reading-guide-visual figcaption>small) {font-size:13px}
+  .learning-page .reading-course :is(.reading-guide-points li p,.reading-options label) {font-size:14px}
+  .learning-page .reading-scene-transcript>header {flex-wrap:wrap}
+  .learning-page .reading-footer {gap:6px;flex-wrap:wrap}
+  .learning-page .reading-footer>button {font-size:13px;padding-inline:5px;white-space:normal}
+  .learning-page .pb-home .pb-heading {margin-bottom:12px}
+  .learning-page .pb-start {padding:14px;gap:10px}
+  .learning-page .pb-start button {font-size:13px;padding:7px 3px;gap:4px}
+  .learning-page .pb-filters {display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px;padding:14px 0}
+  .learning-page .pb-filters strong {position:absolute;clip-path:inset(50%);width:1px}
+  .learning-page .pb-filters button {
+    flex-direction:column;
+    align-items:center;
+    gap:3px;
+    padding:8px 0;
+    font-size:clamp(12px,3.45vw,14px);
+    line-height:1.35;
+  }
+  .learning-page .pb-topic-heading {gap:2px 8px;padding:14px 0}
+  .learning-page .pb-home .pb-topics>button {padding:16px 0}
+  .learning-page .pb-home .pb-topics>button>span>small {font-size:12px}
+  .learning-page .pb-session .pb-workspace {margin-top:6px;gap:12px}
+  .learning-page .pb-map>div {grid-template-columns:repeat(5,minmax(0,1fr))}
+  .learning-page .pb-map {padding-bottom:12px}
+  .learning-page .pb-meta {font-size:12px;padding-bottom:12px}
+  .learning-page .pb-material {margin:14px 0 18px;padding:16px}
+  .learning-page .pb-summary {padding:24px 0}
+  .learning-page .pb-summary button {width:100%;margin:10px 0 0}
+  .learning-page .knowledge-v2 .knowledge-welcome h1 {font-size:clamp(21px,6.5vw,26px)}
+  .learning-page .knowledge-v2 .knowledge-welcome p {font-size:14px}
+  .learning-page .knowledge-v2 .knowledge-welcome {margin-bottom:16px}
+  .learning-page .knowledge-composer {padding:13px}
+  .learning-page .knowledge-compose-actions {gap:4px 8px}
+  .learning-page .knowledge-discover nav {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
+  .learning-page .knowledge-discover nav button {min-height:44px;padding:0}
+  .learning-page .knowledge-v2 .learn-response p {font-size:15px}
+}
+@media(max-width:360px) {
+  .learning-page .pb-topic-photo {width:66px;height:72px}
+  .learning-page .pb-home .pb-topics>button {gap:8px}
+  .learning-page .pb-home .pb-topics h3 {font-size:17px;overflow-wrap:anywhere}
+  .learning-page .library-pagination button {width:29px;min-width:29px}
+  .learning-page .reading-course .reading-guide h1 {font-size:21px}
+  .learning-page .reading-course .reading-chapters button {padding-inline:0}
+  .learning-page .pb-home .pb-filters {margin-inline:-3px}
+}

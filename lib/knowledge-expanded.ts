@@ -12,7 +12,7 @@ const references={
  loan:{title:"消费者风险提示：警惕非法“校园贷”不负青春不负“债”",publisher:"北京金融监管局",date:"2025-09-17",url:"https://www.nfra.gov.cn/branch/beiing/view/pages/common/ItemDetail.html?docId=1226211&itemId=1850"},
  training:{title:"关于防范非法校园贷的风险提示",publisher:"云南金融监管局",date:"2024-09-11",url:"https://www.nfra.gov.cn/branch/yunnan/view/pages/common/ItemDetail.html?docId=1178096&itemId=1952"},
  cards:{title:"非法校园贷案例及风险提示",publisher:"云南金融监管局",date:"发布日期待核实",url:"https://www.nfra.gov.cn/branch/yunnan/view/pages/common/ItemDetail.html?docId=1130687&itemId=1952"},
- emergency:{title:"事关你的钱袋子，义乌市公安局权威答复",publisher:"义乌市公安局（义乌市政府网站）",date:"2024-07-17",url:"https://www.yw.gov.cn/art/2024/7/17/art_1229142865_1806597.html"}
+ emergency:{title:"在线访谈·阜新市公安局刑侦支队",publisher:"阜新市公安局（阜新市政府网站）",date:"2026-08-26",url:"https://www.fuxin.gov.cn/content/2026/1101089.html"}
 };
 type Row=[id:string,heading:string,text:string,tags:string[],reference:keyof typeof references,locator:string];
 const rows:Row[]=[

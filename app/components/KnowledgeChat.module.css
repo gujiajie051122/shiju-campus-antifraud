@@ -1,0 +1,96 @@
+.point .cite {
+  display: inline-block;
+  min-width: 26px;
+  min-height: 25px;
+  padding: 0 4px;
+  margin: 0 3px 0 0;
+  border: 0;
+  border-radius: 4px;
+  background: #edf4ef;
+  color: #285746;
+  font: 600 12px/1.4 system-ui, sans-serif;
+  vertical-align: .08em;
+  cursor: pointer;
+}
+
+.point .cite:hover,
+.point .cite:focus-visible {
+  color: white;
+  background: #265442;
+}
+
+.sources {
+  max-width: 60em;
+  overflow-wrap: anywhere;
+}
+
+.sources summary {
+  color: #355647;
+  font-size: 13px;
+  padding-block: 4px;
+}
+
+.sources .version {
+  color: #626d68;
+  border-top: 0;
+  padding: 0 0 8px;
+}
+
+.source {
+  padding: 15px 12px;
+  border-top: 1px solid #e2e7e4;
+  scroll-margin-block: 110px 24px;
+}
+
+.source[data-selected="true"] {
+  background: #f3f7f4;
+  box-shadow: inset 3px 0 #477463;
+}
+
+.source header {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 10px;
+  font-size: 14px;
+  color: #293f37;
+}
+
+.source button {
+  background: none;
+  border: 0;
+  padding: 3px 0;
+  font-size: 13px;
+  color: #235644;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.note {
+  margin: 6px 0 10px;
+  color: #3f4e47;
+  line-height: 1.8;
+  font-size: 14px;
+}
+
+.sources .source a {
+  color: #235644;
+  font-size: 13px;
+  text-decoration: underline;
+}
+
+.sources .source small {
+  color: #59645f;
+  font-size: 12px;
+  line-height: 1.65;
+  margin: 4px 0;
+}
+
+.source:focus-visible,
+.cite:focus-visible,
+.source :focus-visible {
+  outline: 2px solid #477463;
+  outline-offset: 2px;
+}

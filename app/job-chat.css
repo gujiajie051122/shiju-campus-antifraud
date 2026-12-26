@@ -69,6 +69,8 @@
 .job-hint button{border:0;background:none;color:#999;margin-left:auto}
 .job-session-foot{display:flex;justify-content:space-between;gap:12px;font-size:10px;color:#a1a6a9;padding:13px 1px;line-height:1.7}
 .job-conversation .job-notice{font-size:10px;margin:0}
+.job-conversation .workshop-chat-retry,.trade-composer .workshop-chat-retry{display:flex;align-items:center;justify-content:flex-start;gap:10px;padding:4px 14px;font-size:13px;color:#535d63}
+.workshop-chat-retry button{min-height:30px;padding:0 3px;border:0;background:none;color:#344e64;text-decoration:underline;text-underline-offset:3px;font-size:inherit}
 .job-conversation .job-modal-backdrop{background:#18202a66;backdrop-filter:blur(2px)}
 .job-conversation .job-drawer{margin-left:auto;margin-right:max(20px,calc((100vw - 1200px)/2));max-width:380px;height:76dvh;padding:24px 0;box-shadow:0 20px 80px #0003}
 .job-conversation .job-desk{border:0;overflow:visible}
@@ -81,3 +83,15 @@
 @media(min-width:1450px){.job-conversation .job-workspace{grid-template-columns:250px minmax(0,1fr)}}
 @media(max-width:760px){.job-conversation .job-workspace{grid-template-columns:185px minmax(0,1fr)}.job-conversation .job-contact-selected{padding:15px 12px}.job-contact-selected time{display:none}.job-conversation .job-chat-scroll{padding:8px 20px 20px}.job-conversation .job-message>div{max-width:82%}.job-conversation .job-composer-tools small{font-size:8px}}
 @media(max-width:600px){.job-conversation .job-stage{padding:0 0 5px}.job-context{height:49px;padding:0 14px;gap:12px}.job-context>span{display:none}.job-context>div{gap:8px}.job-conversation .job-workspace{display:flex;height:calc(100dvh - 172px);min-height:470px;max-height:none;border-radius:0;border-left:0;border-right:0;box-shadow:none}.job-conversation .job-contact-list{display:none}.job-conversation .job-chat{height:100%;width:100%}.job-conversation .job-chat>header{height:61px;padding:0 17px}.job-chat-actions{gap:17px}.job-conversation .job-chat-scroll{padding:5px 15px 20px}.job-conversation .job-message{gap:9px}.job-conversation .job-message>div{max-width:calc(100% - 57px)}.job-conversation .job-avatar{width:35px;height:35px}.job-conversation .job-bubble{font-size:14px;padding:9px 12px}.job-conversation .job-file-message,.job-posting-card{width:245px}.job-conversation .job-composer{padding:9px 14px 12px}.job-conversation .job-composer textarea{height:45px;min-height:45px!important}.job-conversation .job-composer-tools small{font-size:8px}.job-session-foot{padding:9px 14px}.job-session-foot>span:first-child{display:none}.job-conversation .job-drawer{margin:0;max-width:100%;height:auto;max-height:85dvh}.job-hint{padding:12px}.job-conversation .job-notice{padding:0 14px}}
+
+.job-story-panel{flex:none;border-bottom:1px solid #dbe3df;background:#f6faf7;color:#173b2e}
+.job-story-panel>summary{padding:10px 20px;cursor:pointer;font-size:14px;font-weight:600}
+.job-story-body{padding:0 20px 14px;max-height:210px;overflow:auto;font-size:14px;line-height:1.7}
+.job-story-choices{display:flex;flex-wrap:wrap;gap:8px}
+.job-story-choices button{border:1px solid #bdcfc5;border-radius:6px;background:white;padding:8px 12px;text-align:left;font-size:14px}
+.job-story-choices button:disabled{opacity:.5}
+.job-story-choices button:focus-visible{outline:2px solid #25684d;outline-offset:2px}
+.job-story-body article{margin-top:14px;border-top:1px solid #dbe3df;padding-top:10px}
+.job-story-body h3{font-size:16px;margin:0}
+.job-story-body p{margin:8px 0}
+@media(max-width:600px){.job-story-body{max-height:160px;padding-inline:14px}.job-story-panel>summary{padding-inline:14px}}

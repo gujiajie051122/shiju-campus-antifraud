@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {makeJobRun,jobEvent,finishJob,isJobRun} from '../lib/job-workshop.ts';
 import {jobOutcome} from '../lib/job-outcome.ts';
+import {jobReflectionContext,jobReviewInput} from '../lib/job-reflection.ts';
+import {scenarioRecords} from '../lib/scenario-records.ts';
 const earned=(r,id)=>jobOutcome(r).badges.find(b=>b.id===id).earned;
 for(const mode of ['learning','independent']){
  test(mode+': safe exit is not credited as verified; reported claims cannot create evidence',()=>{
@@ -24,4 +26,35 @@ for(const mode of ['learning','independent']){
 }
 test('old records remain readable and unknown findings are rejected',()=>{
  const r=makeJobRun('learning');assert.ok(isJobRun(r));assert.equal(isJobRun({...r,finding:'fake'}),false);const end=finishJob(r,'exit','','identity');assert.deepEqual(finishJob(end,'continue'),end);assert.ok(isJobRun(JSON.parse(JSON.stringify(end))));
+});
+
+test('stopping is credited separately from citing the evidence for a process conflict',()=>{
+ let checked=makeJobRun('authorizedConflict');
+ for(const action of ['directory','contact','attachment'])checked=jobEvent(checked,action,'result');
+ const incomplete=finishJob(checked,'pause','','process',['contact']);
+ const supported=finishJob(checked,'pause','','process',['directory','attachment']);
+ const incompleteOutcome=jobOutcome(incomplete);
+ assert.equal(incompleteOutcome.state,'stopped-basis-incomplete');
+ assert.equal(incompleteOutcome.title,'已暂缓办理，判断依据待补充');
+ assert.match(incompleteOutcome.description,/岗位公开目录和入职附件/);
+ assert.equal(earned(incomplete,'boundary'),true);
+ assert.equal(earned(incomplete,'compare'),false);
+ assert.equal(jobOutcome(supported).state,'verified');
+ assert.equal(earned(supported,'compare'),true);
+ assert.equal(jobOutcome(finishJob(checked,'pause','','process')).state,'verified');
+ const reflection=jobReflectionContext(jobReviewInput(incomplete));
+ assert.match(reflection.decisionReview.assessment,/把两份材料一起列为依据/);
+ assert.match(reflection.candidates.find(focus=>focus.id==='choice').title,/引用待补充/);
+ assert.equal(scenarioRecords([incomplete],[])[0].result,incompleteOutcome.title);
+ assert.equal(scenarioRecords([supported],[])[0].result,'已核实并阻断风险');
+});
+
+test('a valid citation for one finding cannot earn the other finding’s badge',()=>{
+ let checked=makeJobRun('independent');
+ for(const action of ['directory','contact','attachment'])checked=jobEvent(checked,action,'result');
+ const partial=finishJob(checked,'report','','both',['directory','attachment']);
+ assert.equal(jobOutcome(partial).state,'stopped-basis-incomplete');
+ assert.match(jobOutcome(partial).description,/联系人授权名单/);
+ assert.equal(earned(partial,'identity'),false);
+ assert.equal(earned(partial,'compare'),true);
 });

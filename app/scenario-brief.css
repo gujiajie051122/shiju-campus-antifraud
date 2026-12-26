@@ -1,0 +1,104 @@
+.scenario-brief{flex:none;display:flex;align-items:center;gap:10px 18px;padding:12px 22px;border-bottom:1px solid #e7e3da;background:#faf9f5;color:#343636}
+.scenario-brief button{display:inline-flex;align-items:center;justify-content:center;gap:7px;font:inherit;font-size:.875rem;font-weight:650;white-space:nowrap;cursor:pointer;min-height:36px}
+.brief-toggle{border:none;background:transparent;padding:0;color:#55462a}
+.brief-toggle svg:last-child{transition:transform .18s}
+.brief-toggle[aria-expanded=true] svg:last-child{transform:rotate(180deg)}
+.brief-copy{min-width:0;padding-left:18px;border-left:1px solid #ded9ca}
+.brief-copy p{margin:0;font-size:.875rem;line-height:1.65;text-wrap:pretty}
+.brief-copy p+p{color:#616663;font-size:.8125rem}
+.scenario-brief .scenario-brief-action{margin-left:auto;padding:6px 10px;border:1px solid #c9bd9d;border-radius:7px;background:white;color:#44371f}
+.scenario-brief-action:hover{background:#fff4d5}
+.scenario-brief:has(.brief-copy[hidden]){padding-block:5px}
+@media(max-width:960px){
+ .scenario-brief{flex-wrap:wrap;gap:3px 10px;padding:6px 14px 9px}
+ .brief-copy{width:100%;order:3;padding:0;border:none}
+ .brief-copy p+p{display:none}
+}
+@media(max-width:420px){
+ .scenario-brief{padding-inline:10px}
+ .scenario-brief button{font-size:13px;gap:4px}
+ .scenario-brief .scenario-brief-action{padding:4px 7px}
+ .brief-copy p{font-size:13px}
+}
+
+/* The two extra panels share a native modal surface so long content never pushes out the composer. */
+body:has(:is(.trade-dialog,.job-followup-drawer)[open]){overflow:hidden}
+.trade-dialog.market-drawer,.job-followup-drawer{
+ position:fixed;inset:0 0 0 auto;margin:0;width:min(470px,100vw);height:100dvh;
+ max-width:100vw;max-height:100dvh;padding:0;border:0;border-radius:0;
+ background:#fff;color:#192520;overflow:auto;overscroll-behavior:contain;box-shadow:-12px 0 46px #19232a1a;
+}
+.market-drawer::backdrop,.job-followup-drawer::backdrop{background:rgb(20 31 38 / 38%)}
+.trade-dialog.market-drawer>header,.job-followup-drawer>header{display:flex;justify-content:space-between;align-items:center;position:sticky;top:0;z-index:1;padding:14px 21px;background:white;border-bottom:1px solid #e5e9e8}
+.trade-dialog.market-drawer>header h2,.job-followup-drawer h2{font-size:1.125rem;font-weight:700;margin:0}
+.market-drawer>header button,.job-followup-drawer>header button{display:grid;place-items:center;padding:8px;background:#f5f6f5;border:0;border-radius:9px;color:#374541;cursor:pointer}
+.market-drawer .trade-dialog-body,.job-followup-drawer .job-story-body{padding:22px 22px max(24px,env(safe-area-inset-bottom));max-height:none;overflow:visible}
+@media(prefers-reduced-motion:no-preference){
+ .market-drawer[open],.job-followup-drawer[open]{animation:workshop-enter .2s ease-out}
+ @keyframes workshop-enter{from{transform:translateX(24px);opacity:.4}}
+}
+
+.job-conversation .job-stage{max-width:1390px}
+.job-conversation .job-workspace{height:clamp(570px,calc(100dvh - 183px),920px);grid-template-columns:clamp(218px,21%,276px) minmax(0,1fr)}
+.job-conversation .job-chat{min-width:0;overflow:auto;overscroll-behavior:contain}
+.job-conversation .job-chat-history{min-height:185px}
+.job-conversation .job-chat-scroll{min-height:0;min-width:0;overflow-y:auto}
+.job-conversation .job-chat>header{height:auto;min-height:62px;padding-block:8px}
+.job-conversation .job-chat .job-hint{flex:none;padding-block:9px;max-height:96px;overflow:auto}
+.job-conversation .job-message-content{min-width:0;overflow-wrap:anywhere}
+.job-conversation .job-notice.workshop-chat-retry{flex:none;margin:0;padding:7px 16px;line-height:1.55}
+.job-followup{width:100%;display:flex;align-items:center;gap:8px;flex:none;min-height:41px;background:#f3f8f4;border:0;border-bottom:1px solid #dae6de;color:#204c35;padding:8px 22px;font:inherit;font-size:.875rem;font-weight:650;cursor:pointer}
+.job-followup:hover{background:#e8f3eb}
+.job-followup span{margin-left:auto;color:#51695b;font-size:.78rem;font-weight:500}
+.job-followup-drawer .job-story-body{display:flex;flex-direction:column;gap:14px;font-size:.925rem;line-height:1.75}
+.job-followup-drawer .job-story-body :is(p,article,h3){margin:0}
+.job-followup-drawer .job-story-body>p:first-child{padding:14px;background:#f2f7f4;border-radius:10px;color:#31503f}
+.job-followup-drawer .job-story-body button{font:inherit;text-align:left;cursor:pointer;min-height:42px;padding:9px 13px;border:1px solid #bcd4c5;border-radius:8px;color:#214836;background:#fff}
+.job-followup-drawer .job-story-body>button{background:#26563e;color:white;border-color:#26563e}
+.job-followup-drawer .job-story-body button:hover{filter:brightness(.95)}
+.job-followup-drawer .job-story-body button:disabled{opacity:.55;cursor:default}
+.job-followup-drawer .job-story-body article{border:1px solid #e6e6de;padding:15px;background:#fcfbf8;border-radius:10px;overflow-wrap:anywhere}
+.job-followup-drawer .job-story-body article h3{margin-bottom:6px}
+.job-followup-drawer .job-story-choices{display:grid}
+@media(max-width:960px){
+ .job-conversation .job-workspace{display:flex}
+ .job-conversation .job-contact-list{display:none}
+ .job-conversation .job-chat{width:100%}
+ .job-conversation .job-stage{padding-inline:10px}
+}
+@media(max-width:640px){
+ .job-conversation .job-stage{padding:0}
+ .job-conversation .job-workspace{height:calc(100dvh - 154px);min-height:460px}
+ .job-conversation .job-chat>header{flex-wrap:nowrap;gap:6px;min-height:56px;padding:6px 10px}
+ .job-conversation .job-chat-person{flex:1;overflow:hidden}
+ .job-conversation .job-chat-person span{display:none}
+ .job-conversation .job-chat-actions{gap:4px;width:auto;margin:0}
+ .job-conversation .job-chat-actions>button{padding:6px;min-height:36px}
+ .job-conversation .job-chat-actions>button.job-decision-entry{font-size:13px;gap:4px;min-height:36px;padding:6px 9px}
+ .job-conversation .job-chat-actions>button:is(.job-evidence-entry,.job-decision-entry){flex:none;white-space:nowrap;width:auto;min-height:36px}
+ .job-conversation .job-chat-actions>button.job-evidence-entry{gap:4px;padding:6px 8px}
+ .job-conversation .job-chat-actions>button.job-evidence-entry>span{font-size:12px}
+ .job-conversation .job-chat-person strong{white-space:nowrap}
+ .job-followup{padding-inline:12px}
+ .job-conversation .job-chat-scroll{padding-inline:11px;scrollbar-gutter:auto}
+ .job-conversation .job-chat .job-composer{padding:7px 10px 10px}
+ .job-conversation .job-bubble .workshop-lookup{font-size:13px}
+}
+@media(max-width:640px) and (max-height:710px){
+ .job-conversation .job-chat-history{min-height:128px}
+ .job-conversation .job-chat .job-hint{padding-block:6px;max-height:76px}
+ .job-conversation .job-chat .job-composer{padding-block:4px 7px}
+ .job-conversation .job-chat .job-composer-tools{margin-bottom:3px}
+}
+@media(max-width:390px){
+ .job-conversation .job-chat-actions>button.job-evidence-entry>span{display:none}
+ .job-conversation .job-chat-actions>button.job-evidence-entry{width:36px}
+ .job-conversation .job-chat-actions>button.job-decision-entry>svg{display:none}
+}
+@media(max-width:340px){
+ .job-conversation .job-chat-actions{gap:1px}
+ .job-conversation .job-chat-actions>button{padding-inline:4px}
+ .job-conversation .job-chat-actions>button.job-decision-entry{padding-inline:6px}
+ .scenario-brief button{font-size:12px}
+ .brief-toggle svg:first-child{display:none}
+}

@@ -1,0 +1,17 @@
+.workshop-lookup{margin-top:.55rem;font-size:14px;line-height:1.55;white-space:normal;color:#285744;overflow-wrap:anywhere}
+.workshop-lookup summary{display:flex;align-items:center;gap:.36rem;list-style:none;font-weight:550;cursor:pointer;padding:.28rem .45rem;background:#eef5ef;border:1px solid #d8e6dc;border-radius:.45rem;width:fit-content;max-width:100%}
+.workshop-lookup summary::-webkit-details-marker{display:none}
+.workshop-lookup summary svg{flex:none}
+.workshop-lookup[open] summary svg:last-child{transform:rotate(180deg)}
+.workshop-lookup-body{padding:.45rem .65rem;background:#f6faf7;border-left:2px solid #88b49e;margin-top:.35rem;max-width:32rem}
+.workshop-lookup-body small{display:block;font-size:12px;color:#506358}
+.workshop-lookup-body>div{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.3rem .85rem;margin:.3rem 0}
+.workshop-lookup .workshop-lookup-body button{font:inherit;cursor:pointer;color:#165f49;border:0;background:transparent;padding:.22rem .12rem;text-decoration:underline;text-underline-offset:3px}
+.workshop-lookup :is(summary,button):focus-visible{outline:2px solid #13624c;outline-offset:2px}
+
+.workshop-lookup.turn-detail{margin-top:.32rem;font-size:12px}
+.workshop-lookup.turn-detail summary{padding:.1rem .15rem;border:none;background:none;color:#53655c}
+.workshop-lookup .workshop-lookup-body .lookup-snapshot{display:grid;gap:.18rem;border-block:1px solid #d3e4d9;padding:.48rem 0;color:#203931;font-size:14px;line-height:1.55}
+.workshop-lookup .lookup-snapshot strong{font-size:12px;color:#496355}
+.workshop-lookup .workshop-lookup-body .turn-steps{color:#215844;margin-block:.3rem}
+.workshop-lookup .workshop-lookup-body small+small{margin-top:.22rem}

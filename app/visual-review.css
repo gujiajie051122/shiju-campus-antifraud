@@ -1,0 +1,256 @@
+/* Empty review and archived sessions */
+.module-review .review-start {margin: clamp(12px, 4.5vh, 58px) auto; background: #f1f6f5}
+.module-review .review-start p {margin: 0; max-width: 31em}
+.module-review .review-start ol {border-top: 1px solid #d6e3df; padding-top: 20px; margin: 24px 0 0; gap: 12px}
+.review-start-actions {display: flex; gap: 10px; flex-wrap: wrap; margin-top: 22px}
+.review-start-actions a {justify-content: center; font-weight: 600}
+.review-start-actions a:last-child {border: 1px solid #bdcfc9; background: #fff}
+@media (max-width: 740px) {
+  .module-review:has(.review-start) .main-shell > main {padding-top: 0}
+  .module-review .review-start {margin-top: 4px}
+  .module-review .review-start h1 {font-size: clamp(20px, 6vw, 24px); margin: 10px 0}
+  .review-start-actions {margin-top: 16px; gap: 8px}
+  .module-review .review-start-actions a {padding-inline: 8px; gap: 5px; flex: 1 0 auto}
+  .module-review .review-start ol {padding-top: 16px; margin-top: 18px}
+}
+.review-run-picker {
+  margin-bottom: 18px;
+  padding: 9px 14px;
+  background: #fff;
+  border-color: var(--sj-rule);
+  color: var(--sj-ink);
+  gap: 12px;
+}
+.review-run-picker small {font-size: 13px; line-height: 1.55}
+.review-run-picker summary {
+  color: var(--sj-teal);
+  min-height: 44px;
+  border-radius: 6px;
+  background: #eef5f2;
+}
+.review-run-picker details[open] summary svg {transform: rotate(180deg)}
+.review-run-picker nav {
+  width: min(24rem, calc(100vw - 72px));
+  max-height: min(24rem, 55dvh);
+  overscroll-behavior: contain;
+}
+.review-run-picker nav a {line-height: 1.5; gap: 2px}
+.review-run-picker nav a[aria-current] {background: #ebf4ef; color: #174937; font-weight: 600}
+.review-run-picker nav a:focus-visible {outline-offset: -3px}
+.review-run-picker nav a small {font-weight: 400}
+.job-review-refined .review-links a,
+.trade-module .review-links a {min-height: 44px; font-size: 14px}
+.job-review-refined .job-report-back {min-height: 44px}
+.job-review-refined .job-report-layout {padding-top: 0}
+.job-result-banner h2,
+.trade-review-heading h1,
+.review-run-current > span,
+#branch-replay h3 {text-wrap: balance}
+.trade-review-heading h1 {font-weight: 700}
+.trade-review-heading .trade-reflection-entry a,
+.trade-review-heading .trade-basis-links button {min-height: 44px}
+#branch-replay :is(h2,h3) {font-weight: 650}
+.job-report-panel > article {padding: 14px 20px; overflow-wrap: anywhere}
+.job-report-panel > article + article {border-top: 1px solid var(--report-line)}
+.job-report-panel > article h3 {font-size: 15px; margin: 0}
+.job-report-panel > article p {margin: 5px 0 0; font-size: 14px; line-height: 1.75; color: var(--report-text)}
+.job-review-refined .job-report-content {grid-template-columns: minmax(0, 1fr)}
+.job-review-refined .job-report-panel,
+.job-review-refined .job-report-aside {overflow-wrap: anywhere}
+.job-review-refined :is(.job-other-paths, .job-review-timeline, .job-cited-evidence) summary,
+.job-ai-reflection details summary {min-height: 44px; padding-block: 10px; line-height: 1.65; font-size: 14px}
+.job-review-refined .job-compact-practice a {display: inline-flex; align-items: center; min-height: 44px}
+.job-ai-reflection .job-ai-feedback button {min-height: 44px}
+.job-ai-factor textarea {
+  display: block;
+  width: 100%;
+  border: 1px solid #bccdc5;
+  background: #fff;
+  border-radius: 6px;
+  padding: 10px 12px;
+  margin-top: 6px;
+  line-height: 1.65;
+  resize: vertical;
+}
+.job-ai-reflection .job-ai-factor label {display: block; margin-top: 12px}
+.job-ai-reflection .job-ai-generate details {margin: 0 0 8px}
+.job-ai-reflection .job-ai-generate label {font-size: 14px; line-height: 1.7}
+.job-ai-reflection .job-ai-generate input {height: 20px; width: 20px; margin-top: 2px}
+.job-ai-reflection .job-ai-generate small {margin-top: 8px}
+.job-ai-reflection .job-ai-generate-button {font-weight: 600; border-radius: 6px}
+.job-ai-reflection .job-ai-decision {margin-top: 10px}
+.job-ai-reflection .job-ai-decision dl > div {font-size: 14px; padding-block: 9px}
+.job-ai-reflection .job-ai-evidence p {font-size: 14px}
+.job-ai-reflection .job-ai-feedback button[aria-pressed=true] {font-weight: 650}
+.job-ai-reflection .job-ai-feedback button[aria-pressed=true]::before {content: "✓ "; speak: never}
+@media (max-width: 740px) {
+  .job-review-refined .job-report {padding-top: 16px}
+  .job-report-panel > article {padding-inline: 14px}
+  .job-result-copy {display: block}
+  .job-result-icon {float: left; margin-right: 8px; width: 24px; height: 24px}
+  .job-result-icon > svg {width: 17px; height: 17px}
+  .job-result-label {display: block; line-height: 24px}
+  .job-result-banner h2 {margin-top: 8px; font-size: clamp(20px, 5.3vw, 22px)}
+  .trade-review-heading p {font-size: 15px; line-height: 1.75}
+  .review-run-picker {padding: 8px 10px; margin-bottom: 14px; gap: 8px}
+  .review-run-picker small {font-size: 12px}
+  .review-run-picker summary {padding-inline: 8px; gap: 4px}
+  .job-review-refined .review-links a,
+  .trade-module .review-links a {font-size: 13px; padding-inline: 4px}
+  .job-ai-reflection :is(select, textarea) {font-size: 16px}
+  .job-ai-reflection .job-ai-feedback {gap: 6px}
+  .job-ai-reflection .job-ai-feedback button {flex: 1 1 auto; padding-inline: 8px}
+}
+
+/* History filters, actions and tables */
+.records-overview .records-summary {min-width: 0}
+.records-summary dl > div {min-width: 0; padding-inline: clamp(16px, 2vw, 28px)}
+.records-summary dd {font-variant-numeric: tabular-nums}
+.records-summary dd span {color: #52626b; font-size: 18px}
+.records-summary :is(dt, small) {color: #52626b}
+.records-overview .records-empty {
+  border: 0;
+  background: #f3f7f6;
+  margin-top: 18px;
+  border-radius: 10px;
+  padding: clamp(30px, 5vw, 60px) 18px;
+}
+.records-empty > svg {color: var(--sj-teal); width: 32px; height: 32px}
+.records-overview .records-empty p {font-size: 14px; line-height: 1.75; color: var(--sj-muted); text-wrap: pretty}
+.records-overview .records-empty-actions {gap: 10px}
+.records-overview .records-empty-actions :is(a,button) {font-size: 14px; font-weight: 600}
+.records-overview .records-tabs button {padding-bottom: 12px; min-height: 46px}
+.records-overview .records-toolbar {flex-wrap: wrap; row-gap: 10px}
+.records-overview :is(.records-filters button,.records-toolbar select,.records-tool-btn,.records-export) {min-height: 44px}
+.records-toolbar-actions {margin-left: auto}
+.records-overview .records-toolbar select {border-radius: 6px; padding-right: 12px}
+.records-overview .records-filters button[aria-pressed=true] {background: #e9f2ee; color: #17513d}
+.records-list {scroll-margin-top: 24px}
+.records-list:focus-visible {outline-offset: 3px}
+.records-overview .records-table thead {background: #f1f4f3}
+.records-overview .records-table tbody th strong {font-size: 16px; text-wrap: pretty}
+.records-overview .records-row-actions > button {width: 40px; height: 40px; justify-content: center; color: #45645a}
+.records-overview .records-row-actions :is(a,summary),
+.records-overview .record-training a,
+.records-next > a {min-height: 44px; display: inline-flex; align-items: center; font-size: 14px; font-weight: 600}
+.records-overview .record-training {margin-top: 0}
+.records-overview .records-answer {max-height: min(450px, 60dvh); overscroll-behavior: contain; border-radius: 8px}
+.records-overview .records-answer p {font-size: 14px; color: #354d56}
+.records-overview .records-answer b {font-size: 13px; color: #765325; font-weight: 600}
+.records-backup-actions {display: flex; gap: 10px; flex-wrap: wrap; flex-shrink: 0}
+.records-backup-actions .records-tool-btn {padding: 8px 14px; border: 1px solid #cbd9d4; border-radius: 7px; color: #255342; font-weight: 600}
+.records-backup-actions .records-tool-btn:hover {background: #f0f6f3}
+.records-backup-actions .records-tool-btn:disabled {opacity: .6; cursor: not-allowed}
+.records-overview .records-pagination {flex-wrap: wrap}
+.records-pagination nav {gap: 6px}
+.records-pagination button {width: 40px; height: 42px; border-radius: 6px; font-size: 14px}
+.records-pagination button[aria-current=page] {background: var(--sj-teal); border-color: var(--sj-teal)}
+.records-overview .verification-trend select {min-height: 44px; font-size: 14px}
+.records-overview .verification-trend small,
+.records-overview .records-panel-note {font-size: 13px; color: var(--sj-muted)}
+@media (min-width: 801px) and (max-width: 1100px) {
+  .records-overview .records-row-actions :is(a,summary) {font-size: 13px; gap: 4px}
+  .records-overview .records-table td.records-row-actions {padding-inline: 6px}
+}
+@media (max-width: 800px) {
+  .records-overview .records-row-actions > button {width: 44px; height: 44px}
+  .records-overview .records-filters {gap: 6px}
+  .records-overview .records-toolbar select,
+  .records-overview .verification-trend select {font-size: 16px; min-width: 0}
+  .records-overview .records-toolbar-actions {gap: 8px; width: 100%}
+  .records-overview .records-toolbar select {flex: 1 0 40%; max-width: none}
+  .records-overview .records-toolbar-actions :is(button,.records-export) {padding: 4px; border: 0}
+}
+@media (max-width: 640px) {
+  .module-history .main-shell > main {padding-top: 20px}
+  .records-overview .records-masthead {margin-bottom: 18px}
+  .records-overview .records-summary {margin-top: 16px}
+  .records-overview .records-summary dl > div {padding-inline: 12px; flex: 1 1 auto}
+  .records-overview .records-summary dl > div:first-child {padding-left: 0}
+  .records-overview .records-summary dl > div:last-child {padding-right: 0}
+  .records-overview .records-summary dd strong {font-size: clamp(20px, 6vw, 26px)}
+  .records-overview .records-summary dd span {font-size: clamp(14px, 4vw, 17px)}
+  .records-overview .records-summary dt,.records-overview .records-summary small {font-size: 12px}
+  .records-overview .records-tabs {justify-content: space-between; gap: 8px}
+  .records-overview .records-tabs button {flex: 1; padding: 0 0 5px}
+  .records-overview .records-filters {display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); width: 100%; gap: 3px}
+  .records-overview .records-filters button {justify-content: center; padding: 4px; flex-wrap: wrap; gap: 2px 6px; font-size: 13px}
+  .records-overview .records-toolbar {gap: 8px; padding-block: 12px}
+  .records-overview .records-toolbar-actions {justify-content: space-between; gap: 4px}
+  .records-overview .records-tool-btn,.records-overview .records-export {font-size: 13px; gap: 4px; margin-inline: 0}
+  .records-overview .records-empty {margin-top: 12px; padding: 26px 12px}
+  .records-overview .records-empty-actions :is(a,button) {font-size: 13px; padding-inline: 10px; gap: 5px}
+  .records-overview .records-table tbody tr {gap: 6px 10px; padding: 14px 0}
+  .records-overview .records-table tbody td.records-time {font-size: 12px}
+  .records-overview .records-table tbody td.records-row-actions {margin-top: 0}
+  .records-overview .records-table tbody :is(.records-outcome,.records-evidence) {font-size: 13px}
+  .records-overview .records-table tbody th small {font-size: 12px}
+  .records-overview .records-answer {max-height: none; padding: 13px; overscroll-behavior: auto}
+  .records-overview .records-pagination {gap: 6px; padding-top: 10px}
+  .records-overview .records-pagination nav {margin: 0 auto; gap: 12px}
+  .records-overview .records-pagination nav > span:not(:has([aria-current])) {display: none}
+  .records-overview .records-pagination .records-ellipsis {display: none}
+  .records-overview .records-pagination button {width: 44px; height: 44px}
+  .records-overview .records-pagination p {width: 100%; text-align: center; font-size: 13px}
+}
+@media (max-width: 375px) {
+  .records-overview .records-empty {padding: 17px 10px}
+  .records-overview .records-empty > svg {width: 26px; height: 26px; margin-bottom: 8px}
+  .records-overview .records-empty p {font-size: 13px}
+  .records-overview .records-summary dl > div {padding-inline: 6px}
+  .records-overview .records-summary dd strong {font-size: 19px}
+  .records-overview .records-toolbar-actions :is(button,.records-export) {font-size: 12px; gap: 3px; padding-inline: 2px}
+  .records-overview .records-empty-actions {gap: 6px}
+  .records-overview .records-empty-actions :is(a,button) {padding-inline: 8px}
+}
+
+/* Practice feedback and branch checkpoints are shared by both scenarios. */
+#review-practice,
+#branch-replay {scroll-margin-top: 24px; min-width: 0}
+#review-practice header h2 {font-size: 19px; margin: 0; color: var(--sj-ink); line-height: 1.5}
+#review-practice header > small {margin: 0; font-size: 13px; color: var(--sj-teal); font-weight: 600}
+#review-practice :is(button,select) {min-height: 44px; line-height: 1.55}
+#review-practice [aria-pressed] {text-align: center; font-weight: 600}
+#review-practice [aria-pressed=true] {background: #1d5142}
+#review-practice progress {display: block; margin-top: 9px; width: 100%; height: 6px; accent-color: var(--sj-teal); border: 0; border-radius: 6px; background: #dbe8e1}
+#review-practice progress::-webkit-progress-bar {border-radius: 6px; background: #dbe8e1}
+#review-practice progress::-webkit-progress-value {border-radius: 6px; background: #257159}
+#review-practice progress + div {margin-top: 6px; border-top: 0}
+#review-practice progress ~ div h3 {font-size: 15px; line-height: 1.65; color: var(--sj-ink)}
+#review-practice [data-result] {scroll-margin-block: 24px; padding: 11px 14px}
+#review-practice [data-result] p {margin-block: 4px}
+#review-practice [data-result] strong {display: block; margin-block: 4px}
+#review-practice [data-result=correct] {border-left-color: #368058}
+#review-practice [data-result=retry] {background: #fffaf4}
+#review-practice a,
+#branch-replay a {display: inline-flex; align-items: center; min-height: 44px; line-height: 1.65}
+#review-practice div > a {margin-top: 6px}
+#review-practice summary,
+#branch-replay summary {min-height: 44px; line-height: 1.65; padding-block: 10px; font-size: 14px}
+#review-practice select {text-overflow: ellipsis; min-width: 0; width: 100%; font-weight: 500}
+#branch-replay h2 {font-size: 19px}
+#branch-replay :is(button, select) {min-height: 46px}
+#branch-replay details,
+#branch-replay dl {min-width: 0}
+#branch-replay a {text-underline-offset: 4px}
+#branch-replay [role=status] dd {overflow-wrap: anywhere}
+@media (max-width: 740px) {
+  #review-practice :is(select,textarea),
+  #branch-replay select {font-size: 16px}
+  #review-practice [role=group] {display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 9.5rem), 1fr))}
+  #review-practice [aria-pressed] {font-size: 14px; padding-inline: 8px}
+  #review-practice p {line-height: 1.7}
+  #branch-replay a {margin: 0}
+  #branch-replay p {font-size: 14px}
+  #branch-replay article {padding: 14px}
+}
+.records-overview .records-backup-actions {min-width: 0}
+.records-overview .records-backup-actions button {min-height: 44px}
+.records-overview div:has(> .records-backup-actions) {padding-top: 16px; margin-top: 18px}
+.records-overview div:has(> .records-backup-actions) p {text-wrap: balance}
+.records-overview div:has(> .records-backup-actions) summary {font-size: 13px; cursor: pointer; color: var(--sj-teal); min-height: 44px; padding-block: 10px}
+@media (max-width: 680px) {
+  .records-overview .records-backup-actions {width: 100%}
+  .records-overview .records-backup-actions button {flex: 1; justify-content: center}
+  .records-overview div:has(> .records-backup-actions) {gap: 2px}
+}

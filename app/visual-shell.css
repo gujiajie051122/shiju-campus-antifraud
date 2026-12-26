@@ -1,0 +1,154 @@
+/* The landing page and the inner pages share a navigation rhythm and focus ring. */
+.site-nav .skip-to-page {
+ position:fixed;z-index:1000;inset:6px auto auto 10px;transform:translateY(-175%);
+ background:#fff;color:#132c3a;border:0;border-radius:6px;padding:12px 20px;font-size:16px
+}
+.site-nav .skip-to-page:not(:focus){clip-path:inset(50%)}
+.site-nav .skip-to-page:focus{transform:none}
+body :is(.case-header,.site-nav,.job-conversation .site-nav) nav a{justify-content:center;min-width:44px;white-space:nowrap}
+body :is(.case-header,.site-nav,.job-conversation .site-nav) :is(.site-logo,.case-brand){min-height:40px}
+body :is(.case-header,.site-nav,.job-conversation .site-nav) nav a:focus-visible {outline-offset:-4px}
+body main[tabindex="-1"]:focus-visible{outline-offset:-3px}
+@media(max-width:740px){
+ body :is(.case-header,.site-nav,.job-conversation .site-nav){
+  padding:4px max(12px,4%) 0;gap:2px
+ }
+ body :is(.case-header,.site-nav,.job-conversation .site-nav) :is(.site-logo,.case-brand){min-height:44px}
+ body :is(.case-header,.site-nav,.job-conversation .site-nav) nav a{font-weight:600;letter-spacing:0}
+}
+@media(max-width:1024px) and (max-height:500px) and (min-width:500px){
+ body :is(.case-header,.site-nav,.job-conversation .site-nav){
+  flex-direction:row;align-items:center;min-height:48px;height:48px;gap:12px;
+  padding:0 max(12px,env(safe-area-inset-right)) 0 max(12px,env(safe-area-inset-left))
+ }
+ body :is(.case-header,.site-nav,.job-conversation .site-nav) :is(.site-tagline,.case-brand>span){display:none}
+ body :is(.case-header,.site-nav,.job-conversation .site-nav) :is(.case-brand,.site-logo) .shiju-logo{width:84px}
+ body :is(.case-header,.site-nav,.job-conversation .site-nav) nav{width:auto;gap:clamp(10px,2.5vw,24px);height:100%}
+ body :is(.case-header,.site-nav,.job-conversation .site-nav) nav a{font-size:14px}
+}
+
+/* Keep the reading area and the case strip in flow at intermediate widths. */
+.case-home .case-rail-tools{display:flex;align-items:center;gap:8px;margin:0 10px 0 42px}
+.case-home .case-rail-tools>span{margin-right:auto;font-size:14px;font-weight:600;letter-spacing:.04em;color:#f3f6f9}
+.case-home .case-rail-tools button{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:44px;padding:4px 10px;margin:0;border:0;background:#142534c9;color:#f4f6f8;border-radius:6px;font-size:13px}
+.case-home .case-rail-tools button:hover{background:#293d4d;color:var(--sj-gold)}
+.case-home .case-auto svg{width:16px;height:16px;padding:0;border:0}
+.case-home .case-carousel-arrow{min-width:44px;min-height:44px}
+.case-home :is(.case-actions button,.case-video-toolbar>button,.case-video-toolbar>a){min-height:44px}
+.case-home .case-copy p{color:#eef3f6;text-wrap:pretty}
+.case-home .case-source{color:#d5dfe5}
+.case-home .case-next a,.scenario-entry .scenario-cta{transition:background .16s,color .16s}
+.case-home :is(.case-start,.case-study,.case-read,.case-watch):active,.scenario-entry .scenario-cta:active{opacity:.8}
+.case-home .case-source:hover,.case-home .case-study:hover{text-decoration:underline;text-underline-offset:4px}
+.case-home .case-article .case-related-lesson{
+ display:inline-flex;align-items:center;gap:10px;min-height:44px;margin-top:14px;color:#165d4b;
+ font-weight:650;font-size:15px;text-underline-offset:4px
+}
+.case-home .case-article .case-related-lesson:hover{text-decoration:underline}
+.case-home .case-document-close,.case-home .case-close{min-height:44px;min-width:44px}
+.case-home .case-article h2{text-wrap:balance}
+@media(max-width:400px){
+ .case-home .case-article h2{font-size:clamp(20px,6.35vw,25px)}
+ .case-home .case-article-dialog{max-width:calc(100vw - 20px)}
+}
+.case-home .case-document-scroll{overscroll-behavior:contain;padding-bottom:env(safe-area-inset-bottom)}
+.case-article-dialog .case-article :is(figcaption,footer small,.case-article-meta,.case-article-source-row>span){font-size:12px;line-height:1.65}
+@media(max-width:1100px) {
+ .case-home .case-rail-tools .case-muted{display:none}
+ .case-home .case-stage:not(.is-playing){
+  display:flex;flex-direction:column;min-height:calc(100svh - 42px);height:auto;max-height:none
+ }
+ .case-home .case-stage:not(.is-playing) .case-bottom{
+  position:relative;inset:auto;margin:clamp(24px,6vh,60px) 4% 18px auto;width:min(520px,92%)
+ }
+ .case-home .case-stage:not(.is-playing) .case-copy{flex:1;margin-top:clamp(30px,6vh,58px)}
+ .case-home .case-shade{background:linear-gradient(100deg,#07141ff7,#0c1d2bc7 46%,#101d2a44),linear-gradient(0deg,#0c1926,transparent 66%)}
+}
+@media(max-width:740px){
+ .case-home .case-stage:not(.is-playing){min-height:calc(100svh - 68px)}
+ .case-home .case-stage:not(.is-playing) .case-bottom{margin:24px auto 14px;width:min(480px,100%)}
+ .case-home .case-shade{background:linear-gradient(0deg,#0e1b28 0%,#101e2edb 30%,#0a1725b8 68%,#0c19287a)}
+ .case-home .case-rail-tools{margin:0 4%}
+ .case-home .case-rail-tools>span{font-size:14px}
+ .case-home .case-rail-tools .case-auto{background:transparent}
+ .case-home .case-thumb-slide{flex-basis:33.3333%;padding:0 4px}
+ .case-home .case-thumbnails{mask-image:none}
+ .case-home .case-thumbnails .case-thumb-slide>button{aspect-ratio:1.48}
+ .case-home .case-thumbnails .case-thumb-slide>button>span{font-size:12px;padding:18px 3px 5px;text-align:center}
+ .case-home .case-copy>p{max-width:31em}
+ .case-home .case-source{min-height:38px}
+ .case-home .case-actions{margin-top:6px}
+ .case-home .case-copy h1{text-wrap:balance}
+}
+@media(max-width:360px){
+ .case-home .case-thumb-slide{padding:0 2px}
+ .case-home .case-kicker{gap:7px;letter-spacing:0}
+}
+
+/* Differentiate switching the story from selecting the guidance level. */
+.job-lobby-page .scenario-carousel-options button{display:inline-flex;align-items:center;gap:8px}
+.job-lobby-page .scenario-carousel-options button[aria-pressed=true]{color:#ffce93;font-weight:650}
+.job-lobby-page .scenario-mode-options{
+ display:inline-flex;gap:2px;padding:3px;border:1px solid #aec1ce66;border-radius:9px;background:#0c1a25ce
+}
+.job-lobby-page .scenario-mode-options button{
+ min-width:105px;min-height:44px;border-radius:6px;color:#e8eef2;font-size:15px;padding-inline:16px
+}
+.job-lobby-page .scenario-mode-options button[aria-pressed=true]{background:#f2e7d5;color:#192b36;font-weight:650}
+.job-lobby-page .scenario-mode-options button[aria-pressed=true]::after{display:none}
+.job-lobby-page .scenario-mode-options button[aria-pressed=false]:hover{background:#263948}
+.job-lobby-page .scenario-entry .mode-hint{font-size:14px;line-height:1.6;min-height:0;color:#d7e1e5;margin-top:10px}
+.job-lobby-page .scenario-entry-actions{margin-top:18px}
+.job-lobby-page .scenario-entry .scenario-cta{border:0;background:var(--sj-gold);color:#0b202d;min-height:48px}
+.job-lobby-page .scenario-entry .scenario-cta:hover{background:#ffdaa9}
+.job-lobby-page .scenario-entry .scenario-cta:focus-visible,.job-lobby-page .scenario-mode-options button:focus-visible{outline:2px solid white;outline-offset:2px;box-shadow:0 0 0 2px #132330}
+.job-lobby-page .scenario-steps{margin-block:24px 20px;padding-block:19px}
+.job-lobby-page .scenario-carousel-hint{font-size:14px;color:#bccbd4}
+@media(max-width:960px){
+ .job-lobby-page .scenario-carousel-controls>span{display:none}
+ .job-lobby-page .scenario-carousel-options{width:100%;gap:0}
+ .job-lobby-page .scenario-carousel-options button{flex:1;justify-content:center;min-height:48px}
+ .job-lobby-page .scenario-carousel-options button[aria-pressed=true]::after{inset:auto 15% 0}
+ .job-lobby-page .scenario-steps{width:100%;margin:15px 0;padding:12px 0;gap:4px;justify-content:space-between}
+ .job-lobby-page .scenario-steps li{font-size:14px;gap:4px}
+ .job-lobby-page .scenario-step-arrow{margin-right:2px;width:10px}
+}
+@media(max-width:740px){
+ .job-lobby-page .scenario-entry{padding-top:clamp(112px, min(42vw,20svh),245px);padding-bottom:32px}
+ .job-lobby-page .scenario-entry-copy{width:100%}
+ .job-lobby-page .scenario-entry::after{background:linear-gradient(180deg,#0c182112 0,#0c182131 70px,#0b161eb8 min(44vw,22svh),#0b161e min(74vw,36svh))}
+ .job-lobby-page .scenario-mode-options{display:flex}
+ .job-lobby-page .scenario-mode-options button{flex:1}
+ .job-lobby-page .scenario-entry-actions{margin-top:13px}
+ .job-lobby-page .scenario-entry .scenario-cta{width:100%;justify-content:center;gap:12px}
+ .job-lobby-page .scenario-entry-caption{top:12px;bottom:auto;text-shadow:0 1px 4px black}
+ .job-lobby-page .scenario-steps{justify-content:space-around}
+ .job-lobby-page .scenario-entry .mode-hint{text-align:center}
+ .job-lobby-page .scenario-resources{padding-top:24px}
+}
+@media(max-width:460px), (min-width:741px) and (max-width:960px){
+ .job-lobby-page .scenario-steps li{flex:1;flex-direction:column;position:relative;text-align:center;white-space:normal;line-height:1.4}
+ .job-lobby-page .scenario-step-arrow{position:absolute;left:-8px;top:calc(50% - 6px)}
+}
+@media(max-width:380px){
+ .job-lobby-page .scenario-steps li{font-size:13px}
+ .job-lobby-page .scenario-step-icon{display:none}
+ .job-lobby-page .scenario-mode-options button{padding-inline:6px}
+ .job-lobby-page .scenario-entry h1{font-size:25px}
+ .job-lobby-page .scenario-entry .mode-hint{font-size:13px}
+ .job-lobby-page .scenario-steps{margin:10px 0;padding:10px 0}
+}
+@media(prefers-reduced-motion: reduce){
+ .case-home *,.scenario-lobby *{transition:none!important;animation:none!important}
+}
+
+/* Keep the visible source and settings controls easy to tap on narrow screens. */
+.workspace-tools .top-actions{gap:8px}
+.workspace-tools .top-actions :is(.text-button,.mobile-settings){
+ min-width:44px;min-height:44px;border-radius:8px
+}
+.workspace-tools .top-actions .text-button{padding-inline:8px}
+.workspace-tools .top-actions .text-button:is(:hover,:focus-visible){background:#f0f4f4;color:#173a42}
+@media(max-width:600px){
+ .workspace-tools .top-actions .text-button{font-size:13px;gap:5px}
+}

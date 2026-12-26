@@ -1,14 +1,14 @@
 "use client";
 import {useEffect,useRef,useState} from "react";
-import {ArrowUpRight,ArrowRight,ArrowLeft,ShieldCheck,MessageSquare,BookOpen,History,Settings2,ChevronRight,ChevronDown,Mic,MicOff,Video,VideoOff,PhoneOff,RotateCcw,Check,CheckCheck,Search,FileText,Briefcase,Clock,ExternalLink,Download,Trash2,X,Info,Pause,Flag,Send,Volume2,Square,Command,Plus,NotebookPen,Loader2} from "lucide-react";
+import {ArrowUpRight,ArrowRight,ShieldCheck,MessageSquare,BookOpen,History,Settings2,ChevronRight,ChevronDown,Mic,MicOff,RotateCcw,Check,Search,FileText,Briefcase,ExternalLink,Download,X,Info,Flag,Volume2,Square,Command,Plus,NotebookPen,Loader2} from "lucide-react";
 import {createSession,event,showRequirement,lookup,recordObservation,observations,reviewContext,JOB_CODE,decide,replay,setReason,summarize,isSession,requirement,guidance,STORAGE_KEY,type Session,type Mode,type Variant,type Tool,type Decision,type Observation} from "@/lib/scenario";
 import {VerificationDesk} from "./components/VerificationDesk";
 import {KnowledgeDesk} from "./components/KnowledgeDesk";
-import {UsagePanel} from "./components/UsagePanel";
 import {ReflectionDesk} from "./components/ReflectionDesk";
 import {reviewInput,reviewBasis} from "@/lib/reflection-context";
 
 import {CaseHome} from "./components/CaseHome";
+import {ReviewStart} from "./components/ReviewStart";
 import {SiteNav} from "./components/SiteNav";
 import {BrandLogo} from "./components/BrandLogo";
 import {ScenarioLobby} from "./components/ScenarioLobby";
@@ -21,32 +21,40 @@ export default function Workspace({initialSection="home"}:{initialSection?:"home
  const [home,setHomeState]=useState(initialSection==="home");
  function setHome(value:boolean){setHomeState(value);if(value)window.history.pushState({},"","/");}
  function setView(value:View){setViewState(value);const path=value==="practice"?"/simulation":value==="review"?"/review":"/records";if(window.location.pathname!==path)window.history.pushState({},"",path);}
- useEffect(()=>{const pop=()=>{const path=window.location.pathname;setHomeState(path==="/");setViewState(path==="/review"?"review":path==="/records"?"history":"practice");};window.addEventListener("popstate",pop);return()=>window.removeEventListener("popstate",pop);},[]);
  const [mobileInspector,setMobileInspector]=useState(false),[timelineOpen,setTimelineOpen]=useState(false);
  const [previous,setPrevious]=useState<Session[]>([]);
  const [inspector,setInspector]=useState<"job"|"verify">("job");
  const [session,setSession]=useState<Session|null>(null),[ready,setReady]=useState(false),[view,setViewState]=useState<View>(initialSection==="home"?"practice":initialSection),[mode,setMode]=useState<Mode>("learning"),[draft,setDraft]=useState(""),[busy,setBusy]=useState(false),[notice,setNotice]=useState(""),[settings,setSettings]=useState(false),[confirm,setConfirm]=useState<Decision|"delete"|null>(null),[reason,setReasonDraft]=useState(""),[factor,setFactor]=useState(""),[reasonSaved,setReasonSaved]=useState(false),[sources,setSources]=useState(false),[audioOn,setAudioOn]=useState(false),[listening,setListening]=useState(false),[speechAvailable,setSpeechAvailable]=useState(false),[status,setStatus]=useState({dialogue:"rules",}),[showJob,setShowJob]=useState(false);
  const current=useRef(session),recognition=useRef<Recognition|null>(null),request=useRef<AbortController|null>(null),epoch=useRef(0),utterance=useRef<SpeechSynthesisUtterance|null>(null),bottom=useRef<HTMLDivElement>(null);
- current.current=session;
+ useEffect(()=>{const pop=()=>{const path=window.location.pathname;setHomeState(path==="/");setViewState(path==="/review"?"review":path==="/records"?"history":"practice");};window.addEventListener("popstate",pop);return()=>window.removeEventListener("popstate",pop);},[]);
+ useEffect(()=>{current.current=session;},[session]);
  useEffect(()=>{window.scrollTo({top:0,behavior:"instant"});},[view,session?.id]);
- useEffect(()=>{
+ const [draftKey,setDraftKey]=useState("");
+ const reasonKey=JSON.stringify([session?.id,session?.reason]);
+ if(reasonKey!==draftKey){
+  setDraftKey(reasonKey);
   const saved=session?.reason;
-  if(!saved){setReasonDraft("");setFactor("");setReasonSaved(false);return;}
+  if(!saved){setReasonDraft("");setFactor("");setReasonSaved(false);}else{
   const match=saved.match(/^自选影响因素：([^。]+)。([\s\S]*)$/);
   setFactor(match?.[1]??"");setReasonDraft(match?.[2]??saved);setReasonSaved(true);
- },[session?.id,session?.reason]);
+  }
+ }
  function update(fn:(s:Session)=>Session){setSession(s=>s?fn(s):s);}
  function note(t:string){setNotice(t);}
  useEffect(()=>{
+  const ctl=new AbortController();
+  queueMicrotask(()=>{
+  if(ctl.signal.aborted)return;
   try{const raw=localStorage.getItem(STORAGE_KEY);if(raw){const s=JSON.parse(raw);if(isSession(s)){setSession(s);setMode(s.mode);}else localStorage.removeItem(STORAGE_KEY);}}catch{note("本地记录无法读取，可以开始新练习。");}
   setReady(true);
   try{const saved=JSON.parse(localStorage.getItem(STORAGE_KEY+".history")||"[]");if(Array.isArray(saved))setPrevious(saved.filter(isSession).slice(-20));}catch{note("往期记录无法读取，当前练习仍可继续。");}
   setSpeechAvailable(Boolean((window as unknown as {SpeechRecognition?:unknown;webkitSpeechRecognition?:unknown}).SpeechRecognition||(window as unknown as {webkitSpeechRecognition?:unknown}).webkitSpeechRecognition));
-  fetch("/api/status").then(r=>r.json()).then(raw=>{const s=raw as {dialogue?:unknown};if(typeof s.dialogue==="string")setStatus({dialogue:s.dialogue});}).catch(()=>note("服务状态暂不可用，正在保留本地演练功能。"));
-  return ()=>{epoch.current++;request.current?.abort();recognition.current?.abort();window.speechSynthesis?.cancel();};
+  fetch("/api/status",{signal:ctl.signal}).then(r=>r.json()).then(raw=>{const s=raw as {dialogue?:unknown};if(typeof s.dialogue==="string")setStatus({dialogue:s.dialogue});}).catch(()=>{if(!ctl.signal.aborted)note("服务状态暂不可用，正在保留本地演练功能。");});
+  });
+  return ()=>{ctl.abort();request.current?.abort();recognition.current?.abort();window.speechSynthesis?.cancel();};
  },[]);
- useEffect(()=>{if(ready){try{if(session)localStorage.setItem(STORAGE_KEY,JSON.stringify(session));else localStorage.removeItem(STORAGE_KEY);}catch{note("浏览器存储不可用，本次记录仅保留在当前页面，请及时导出。");}}},[session,ready]);
- useEffect(()=>{if(ready)try{localStorage.setItem(STORAGE_KEY+".history",JSON.stringify(previous));}catch{note("往期记录未能保存，请及时导出。");}},[previous,ready]);
+ useEffect(()=>{if(ready){try{if(session)localStorage.setItem(STORAGE_KEY,JSON.stringify(session));else localStorage.removeItem(STORAGE_KEY);}catch{queueMicrotask(()=>note("浏览器存储不可用，本次记录仅保留在当前页面，请及时导出。"));}}},[session,ready]);
+ useEffect(()=>{if(ready)try{localStorage.setItem(STORAGE_KEY+".history",JSON.stringify(previous));}catch{queueMicrotask(()=>note("往期记录未能保存，请及时导出。"));}},[previous,ready]);
  useEffect(()=>{
   if(!settings&&!sources&&!showJob&&!confirm)return;
   const old=document.activeElement as HTMLElement|null;
@@ -116,8 +124,7 @@ export default function Workspace({initialSection="home"}:{initialSection?:"home
  const chat=session?.events.filter(e=>e.kind==="actor"||e.kind==="user")??[];
 
  const disabled=!session||Boolean(session.decision);
- const icon=(n:string)=>n==="核实"?<Search size={17}/>:<FileText size={17}/>;
- if(home)return <CaseHome ready={ready} mode={mode} onMode={setMode} hasSession={Boolean(session)} modelConfigured={status.dialogue==="configured"} jobLabel={session?(session.decision?"查看本轮复盘":"继续兼职演练"):"进入情境"} onJob={()=>{void stop();window.location.assign("/simulation");}} onReview={()=>{setHome(false);setView("review");}} onRecords={()=>{setHome(false);setView("history");}}/>;
+ if(home)return <CaseHome/>;
  return <div className={"module-frame module-"+view+(view==="practice"&&!inScenario?" module-lobby":"")}><SiteNav active={view==="practice"?"/simulation":view==="review"?"/review":"/records"}/><div className="app-shell">
   <aside className="sidebar">
    <button className="brand" aria-label="识局首页" onClick={()=>{void stop();setHome(true);window.scrollTo({top:0,behavior:"instant"});}}><BrandLogo/></button>
@@ -181,12 +188,12 @@ export default function Workspace({initialSection="home"}:{initialSection?:"home
      <section className="replay-card"><RotateCcw size={22}/><h3>重新尝试</h3><p>回到入职要求前，原路径会保留。</p><button className="secondary full" disabled={!session.checkpoint} onClick={rewind}>重演关键节点<ArrowRight size={15}/></button>{!session.checkpoint&&<small>本次未进入要求节点，暂无该检查点。</small>}<button className="text-button" onClick={()=>start(session.variant==="R"?"N":"R")}>切换一组对照练习<ArrowUpRight size={14}/></button></section></aside></div>
      <KnowledgeDesk key={session.id+session.branch} modelConfigured={status.dialogue==="configured"}/><section className="source-footer"><BookOpen size={18}/><div><strong>延伸阅读</strong></div><button className="text-button" onClick={()=>setSources(true)}>查看来源<ArrowUpRight size={16}/></button></section>
     </>}
-    {ready&&view==="review"&&!session?.decision&&<div className="empty-panel review-empty"><img src="/design/campus-evening.webp" alt="课余兼职情境示意"/><span className="feature-kicker">AI复盘 / 当前练习尚未结束</span><h1>完成练习后，查看本次复盘</h1><p>复盘依据本轮对话、已查看的材料与最终选择，分析判断过程。</p><button className="primary" onClick={()=>setView("practice")}>返回情境演练<ArrowRight size={16}/></button></div>}
+    {ready&&view==="review"&&!session?.decision&&<ReviewStart/>}
     {ready&&view==="history"&&<RecordWorkspace session={session} previous={previous} onOpen={()=>{if(session){setInScenario(true);setView(session.decision?"review":"practice");}else setView("practice");}} onExport={exportRecord} onDelete={()=>setConfirm("delete")}/>}
    </main><footer className="page-footer"><span>识局 / 校园情境练习</span><span>体验版 · 记录仅用于学习</span></footer>
   </div>
   <nav className="mobile-nav" aria-label="移动端导航"><button aria-current={view==="practice"?"page":undefined} onClick={()=>setView("practice")}><Command size={18}/>情境演练</button><button aria-current={view==="review"?"page":undefined} onClick={()=>setView("review")}><NotebookPen size={18}/>决策复盘</button><button aria-current={view==="history"?"page":undefined} onClick={()=>setView("history")}><History size={18}/>练习记录</button></nav>
-  {settings&&<div className="modal-backdrop" onClick={()=>setSettings(false)}><section className="modal" role="dialog" aria-modal="true" aria-label="服务与设备" onClick={e=>e.stopPropagation()}><button className="modal-close icon-button" aria-label="关闭设置" onClick={()=>setSettings(false)}><X size={20}/></button><span className="eyebrow">服务设置</span><h2>服务与设备</h2><p>当前可进行文字练习。接入模型后，回复所需的最近交流会发送至模型服务；AI复盘经你确认后发送操作摘要与已保存自述。</p><div className="service-row"><MessageSquare size={20}/><div><strong>对话理解</strong><small>{status.dialogue==="configured"?"已连接模型，回复受演练材料约束":"预设回复（未连接大模型）"}</small></div></div><div className="service-row"><Mic size={20}/><div><strong>浏览器语音输入</strong><small>{speechAvailable?"浏览器支持；需要麦克风权限，识别后先确认文字":"当前浏览器不支持，可使用文字输入"}</small></div></div><UsagePanel/><p className="modal-note">接入配置说明随源代码提供。账号密钥由服务端配置，不在此页面输入。练习记录保存在当前浏览器；服务端只记录调用状态与用量。</p><button className="primary full" onClick={()=>setSettings(false)}>继续体验文字流程<ArrowRight size={16}/></button>{session&&<button className="text-button centered" onClick={()=>{setSettings(false);start();}}>重新随机开始一组练习<RotateCcw size={14}/></button>}</section></div>}
+  {settings&&<div className="modal-backdrop" onClick={()=>setSettings(false)}><section className="modal" role="dialog" aria-modal="true" aria-label="服务与设备" onClick={e=>e.stopPropagation()}><button className="modal-close icon-button" aria-label="关闭设置" onClick={()=>setSettings(false)}><X size={20}/></button><span className="eyebrow">服务设置</span><h2>服务与设备</h2><p>当前可进行文字练习。接入模型后，回复所需的最近交流会发送至模型服务；AI复盘经你确认后发送操作摘要与已保存自述。</p><div className="service-row"><MessageSquare size={20}/><div><strong>对话理解</strong><small>{status.dialogue==="configured"?"已连接模型，回复受演练材料约束":"预设回复（未连接大模型）"}</small></div></div><div className="service-row"><Mic size={20}/><div><strong>浏览器语音输入</strong><small>{speechAvailable?"浏览器支持；需要麦克风权限，识别后先确认文字":"当前浏览器不支持，可使用文字输入"}</small></div></div><p className="modal-note">练习记录保存在当前浏览器，可随时在学习记录页导出备份。</p><button className="primary full" onClick={()=>setSettings(false)}>继续体验文字流程<ArrowRight size={16}/></button>{session&&<button className="text-button centered" onClick={()=>{setSettings(false);start();}}>重新随机开始一组练习<RotateCcw size={14}/></button>}</section></div>}
   {sources&&<div className="modal-backdrop" onClick={()=>setSources(false)}><section className="modal" role="dialog" aria-modal="true" aria-label="知识来源" onClick={e=>e.stopPropagation()}><button className="modal-close icon-button" aria-label="关闭来源" onClick={()=>setSources(false)}><X size={20}/></button><span className="eyebrow">资料来源 · 背景阅读</span><h2>参考资料</h2><p>当前资料用于场景背景和学习查询，不代表官方认证。复盘内可检索已收录的资料摘要并展开出处；尚未经过教师内容审校。</p>{guidance.map(g=><a className="source-link" href={g.url} target="_blank" rel="noreferrer" key={g.url}><BookOpen size={19}/><span><strong>{g.title}</strong><small>{g.publisher} · {g.date}</small></span><ExternalLink size={16}/></a>)}<button className="secondary full" onClick={()=>setSources(false)}>返回练习</button></section></div>}
   {showJob&&<div className="modal-backdrop" onClick={()=>setShowJob(false)}><section className="modal" role="dialog" aria-modal="true" aria-label="完整岗位说明" onClick={e=>e.stopPropagation()}><button className="modal-close icon-button" aria-label="关闭岗位说明" onClick={()=>setShowJob(false)}><X size={20}/></button><span className="eyebrow">模拟材料 · 联系人提供的说明</span><h2>内容运营助理</h2><p>岗位编号：{JOB_CODE}<br/>机构：青禾校园内容工作室（虚构）<br/>联系人：林老师（身份为联系人自述）</p><h3>工作内容</h3><p>整理公开活动资料，辅助撰写校园活动文案。每周约6小时，具体安排需双方确认。</p><h3>结算说明</h3><p>按双方确认的工作量结算。单价和周期在当前材料中尚未明确，需要进一步询问与核对。</p><p className="modal-note">页面展示的名称、头像或说明，不能单独作为身份核实结论。</p><button className="primary full" onClick={()=>setShowJob(false)}>我已查看<Check size={16}/></button></section></div>}
   {confirm&&<div className="modal-backdrop"><section className="modal compact" role="dialog" aria-modal="true" aria-label="确认操作"><span className="eyebrow">确认操作</span><h2>{confirm==="delete"?"删除本地记录？":{pause:"暂缓本次决定？",exit:"结束这次沟通？",report:"提交模拟报告？",continue:"继续了解这份工作？"}[confirm]}</h2><p>{confirm==="delete"?"当前练习与重演分支将从此浏览器移除，建议先导出需要保留的内容。":"提交这项决定将结束本轮，并进入复盘。不会产生真实联系或举报。"}</p><div className="modal-actions"><button className="secondary" onClick={()=>setConfirm(null)}>返回思考</button><button className="primary" onClick={()=>{if(confirm==="delete"){void stop();setSession(null);setPrevious([]);setConfirm(null);setView("history");localStorage.removeItem(STORAGE_KEY);}else finish(confirm);}}>确认{confirm==="delete"?"删除":"结束本轮"}<ArrowRight size={15}/></button></div></section></div>}
