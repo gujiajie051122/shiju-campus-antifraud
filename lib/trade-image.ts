@@ -10,7 +10,9 @@ export function isTradeImage(value:unknown):value is string{
   &&base64.startsWith('/9j/')&&/^[A-Za-z0-9+/]+={0,2}$/.test(base64);
 }
 
-export async function prepareTradeImage(file:File):Promise<string>{
+export type PreparedTradeImage={src:string;width:number;height:number};
+
+export async function prepareTradeImage(file:File):Promise<PreparedTradeImage>{
  if(!tradeImageTypes.includes(file.type))throw Error('请选择 PNG、JPG 或 WebP 图片。');
  if(file.size>12*1024*1024)throw Error('请选择 12 MB 以内的图片。');
  const bitmap=await createImageBitmap(file).catch(()=>{throw Error('无法打开这张图片，请换一张试试。');});
@@ -27,6 +29,6 @@ export async function prepareTradeImage(file:File):Promise<string>{
   const first=canvas.toDataURL('image/jpeg',.9);
   const encoded=isTradeImage(first)?first:canvas.toDataURL('image/jpeg',.7);
   if(!isTradeImage(encoded))throw Error('图片过大，请裁剪截图后再试。');
-  return encoded;
+  return {src:encoded,width:canvas.width,height:canvas.height};
  }finally{bitmap.close();}
 }

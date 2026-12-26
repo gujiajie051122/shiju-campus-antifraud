@@ -213,7 +213,7 @@ export const courseContent = [
     "id": "service-app",
     "topic": "冒充客服",
     "title": "客服发的工具，能直接安装吗？",
-    "sourceId": "unknown-app",
+    "sourceId": "pressure-tactics",
     "scene": "来电者发来一个“退款专用工具”安装包。",
     "action": "核实发布渠道和权限用途，不直接安装陌生软件",
     "focus": "辨认软件来源",

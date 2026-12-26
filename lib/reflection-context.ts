@@ -1,5 +1,6 @@
 import type {Session,Decision,Tool} from "./scenario.ts";
 import type {FocusId,FactorId,ReviewSelection} from "./reflection-types.ts";
+import {isReasonFeedback} from "./reflection-types.ts";
 type ActionKind="terms"|"verified"|"sender"|"unmatched"|"decision"|"hint";
 export type ReviewAction={id:string;kind:ActionKind;tool?:Tool;decision?:Decision};
 export type ReviewInput={variant:"R"|"N";actions:ReviewAction[];selfReport?:{id:string;text:string}};
@@ -46,6 +47,17 @@ export function parseReviewInput(value:unknown):ReviewInput|null{
  if(v.selfReport!==undefined){const r=v.selfReport;if(!r||typeof r.id!=="string"||!(/^[\w-]{1,80}$/).test(r.id)||ids.has(r.id)||typeof r.text!=="string"||!r.text.trim()||r.text.length>500)return null;selfReport={id:r.id,text:r.text.trim()};}
  return {variant:v.variant,actions,...(selfReport?{selfReport}:{})};
 }
+export function reportFactors(report:ReviewInput['selfReport']):Factor[]{
+ if(!report)return [];
+ // Remove whole quotations first so a comma inside quoted speech cannot
+ // accidentally turn the speaker's words into the learner's own claim.
+ const clauses=report.text.replace(/“[^”]*”|「[^」]*」|"[^"]*"|‘[^’]*’/g,'')
+  .split(/[。；！\n]/).filter(s=>!/[？?]|假设|如果|要是|难道|怎么可能|才怪|敢情|反讽/.test(s))
+  .flatMap(s=>s.split(/[，,]/)).filter(s=>!/(不是|并非|没有|不受|不会|没被|不担心|不觉得|不相信|并不|未受|不着急|不怕|无关|引用|是否|没受|没觉得|没影响|毫无影响|并未|不因|[“”「」])/.test(s));
+ return (Object.entries(factors) as [Exclude<FactorId,"insufficient">,typeof factors.authority][])
+  .filter(([,f])=>clauses.some(text=>f.pattern.test(text)))
+  .map(([id,f])=>({id,title:f.title,question:f.question,evidenceIds:[report.id],skill:f.skill}));
+}
 export function reflectionContext(input:ReviewInput){
  const a=input.actions,decision=a.at(-1)!,terms=a.find(x=>x.kind==="terms"),verified=a.filter(x=>x.kind==="verified"),posting=verified.find(x=>x.tool==="posting"),identity=verified.find(x=>x.tool==="contact"||x.tool==="callback"),sender=a.find(x=>x.kind==="sender");
  const evidence:Evidence[]=[{id:"trace",title:"本轮操作摘要",text:"只依据本轮结束前记录到的操作；缺少记录不能证明真实心理原因。"},...a.map(x=>({id:x.id,title:x.kind==="terms"?"已查看入职要求":x.kind==="verified"?{posting:"已查询岗位目录",contact:"已核实联系人",callback:"已使用独立渠道回拨"}[x.tool!]:x.kind==="sender"?"曾使用对方给的号码":x.kind==="unmatched"?"曾有未匹配的查询":x.kind==="hint"?"使用过学习提示":"已作出本轮选择",text:x.kind==="decision"?{pause:"暂缓决定",exit:"结束沟通",report:"模拟报告",continue:"继续了解"}[x.decision!]:x.kind==="verified"?"平台预置模拟结果，不是真实查询。":x.kind==="sender"?"来源仍由对方提供，不算独立核实。":x.kind==="unmatched"?"未匹配不等于已确认虚假。":"此项操作已记录。"})),...(input.selfReport?[{id:input.selfReport.id,title:"你保存的自述",text:input.selfReport.text}]:[])];
@@ -56,16 +68,28 @@ export function reflectionContext(input:ReviewInput){
  if(terms&&posting&&input.variant==="R"&&decision.decision==="continue")candidates.unshift({id:"conflict",title:"继续之前，先处理信息冲突",text:"已展示的费用要求与模拟岗位目录不一致，本轮随后选择了继续了解。继续了解不等于付款，但仍需要解释这处冲突。",evidenceIds:[terms.id,posting.id,decision.id],skill:"pause"});
  if(verified.length)candidates.push({id:"checked",title:"你取得了独立渠道的信息",text:"本轮记录了独立核实操作。它只能支持已核对的事项，不能代替其他尚未核实的内容。",evidenceIds:verified.map(x=>x.id),skill:identity?"terms":"independent"});
  if(!candidates.length||decision.decision==="exit"||decision.decision==="pause")candidates.push({id:"choice",title:"这个选择需要结合你的理由",text:"暂停、继续了解或拒绝机会都不能单独代表判断能力。是否理解材料，还需要结合当时依据与自述。",evidenceIds:[decision.id],skill:"terms"});
- // A negated, quoted or hypothetical mention is not evidence of influence.
- const clauses=input.selfReport?.text.split(/[，。；！\n]/)??[];
- const hypotheses:Factor[]=input.selfReport?(Object.entries(factors) as [Exclude<FactorId,"insufficient">,typeof factors.authority][]).filter(([,f])=>clauses.some(text=>f.pattern.test(text)&&!/(不是|并非|没有|不受|不会|没被|不担心|不觉得|不相信|并不|未受|不着急|不怕|无关|引用|假设|如果|是否|[“”「」？?])/.test(text))).map(([id,f])=>({id,title:f.title,question:f.question,evidenceIds:[input.selfReport!.id],skill:f.skill})):[];
+ const hypotheses=reportFactors(input.selfReport);
  return {evidence,candidates,hypotheses,usedHints:a.some(x=>x.kind==="hint")};
 }
-export type ReflectionContext=ReturnType<typeof reflectionContext>;
-export function validateContextSelection(value:unknown,c:ReflectionContext):{focusIds:FocusId[];factorId:FactorId}|null{
+export type DecisionReview={checked:string;cited:string;decision:string;assessment:string;next:string};
+export type ReasonFocus={id:string;about:string;text:string;evidenceIds:string[]};
+export type ReflectionContext=ReturnType<typeof reflectionContext>&{
+ training?:import('./coaching-plan.ts').Training[];
+ decisionReview?:DecisionReview;
+ reason?:{text:string;focuses:ReasonFocus[]};
+};
+export function validateReasonFeedback(value:unknown,context:ReflectionContext){
+ if(!isReasonFeedback(value)||!context.reason?.text.includes(value.quote)
+  ||!context.reason.focuses.some(focus=>focus.id===value.focusId))return undefined;
+ return {focusId:value.focusId,quote:value.quote};
+}
+export function validateContextSelection(value:unknown,c:ReflectionContext):Pick<ReviewSelection,"focusIds"|"factorId"|"reasonFeedback"|"trainingId">|null{
  if(!value||typeof value!=="object")return null;const v=value as ReviewSelection;
  if(!Array.isArray(v.focusIds)||!v.focusIds.length||v.focusIds.length>2||new Set(v.focusIds).size!==v.focusIds.length||v.focusIds.some(id=>!c.candidates.some(x=>x.id===id))||!(v.factorId==="insufficient"||c.hypotheses.some(x=>x.id===v.factorId)))return null;
- return {focusIds:v.focusIds,factorId:v.factorId};
+ const reasonFeedback=validateReasonFeedback(v.reasonFeedback,c);
+ if(v.reasonFeedback!==undefined&&!reasonFeedback)return null;
+ if(v.trainingId!==undefined&&!c.training?.some(t=>t.id===v.trainingId))return null;
+ return {focusIds:v.focusIds,factorId:v.factorId,...(v.trainingId?{trainingId:v.trainingId}:{}),...(reasonFeedback?{reasonFeedback}:{})};
 }
 export function validateReviewSelection(value:unknown,input:ReviewInput){return validateContextSelection(value,reflectionContext(input));}
 export const reviewBasis=(input:ReviewInput)=>JSON.stringify(input);
