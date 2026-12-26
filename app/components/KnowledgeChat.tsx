@@ -1,10 +1,12 @@
 "use client";
+import {formatKnowledgeLabel,serviceNotice} from "@/lib/provider-labels";
+import {postAI} from "@/lib/ai-client";
 import Image from "next/image";
 import {Fragment,useEffect,useRef,useState} from "react";
 import {learningQuestionTopics as topics, learningQuestionDescriptions as descriptions} from "@/lib/learning-question-topics";
 import {ArrowRight,ArrowUpRight,Square,Plus,BookOpen,MessageCircle} from "lucide-react";
 import type {KnowledgeAnswer,KnowledgeTurn} from "@/lib/knowledge-answer";
-import {flowHeaders,readFlow,type FlowStage} from "@/lib/flow-stream";
+import type {FlowStage} from "@/lib/flow-stream";
 import {WorkshopThinking} from "./StreamingText";
 import styles from "./KnowledgeChat.module.css";
 
@@ -34,9 +36,9 @@ function AnswerWithSources({exchange}:{exchange:Exchange}){
  }
 
  return <div className="learn-response">
-  <span className="learn-answer-label">{answer.engine==="model"?"知识讲解":answer.engine==="retrieval"?"已收录知识要点":"资料边界"}</span>
+  <span className="learn-answer-label">{formatKnowledgeLabel(answer.engine)}</span>
   {answer.message&&<p>{answer.message}</p>}
-  {answer.warning&&<p className="learn-status">{answer.warning}</p>}
+  {answer.warning&&<p className="learn-status">{serviceNotice(answer,'本次改用已收录资料，仍可查阅原文。')}</p>}
   {answer.points.map((point,i)=><p key={i} className={styles.point}>
    {(point.sentences??[point]).map((sentence,j)=><Fragment key={j}>
     {sentence.text}{sentence.sourceIds.map(key=>{
@@ -101,8 +103,7 @@ export function KnowledgeChat({initialQuestion="",requestId=0}:{initialQuestion?
   setStage("retrieving");setPending(q);setError("");const token=++epoch.current,ctl=new AbortController();controller.current=ctl;
   const history:KnowledgeTurn[]=exchanges.slice(-3).flatMap(e=>[{role:"user" as const,content:e.question},{role:"assistant" as const,content:e.answer.points.map(p=>p.text).join("\n").slice(0,2400)||e.answer.message||"资料不足"}]);
   try{
-   const r=await fetch("/api/knowledge",{method:"POST",headers:{"Content-Type":"application/json",...flowHeaders},body:JSON.stringify({question:q,history}),signal:AbortSignal.any([ctl.signal,AbortSignal.timeout(26000)])});
-   const data=await readFlow<KnowledgeAnswer&{error?:string}>(r,next=>{if(token===epoch.current)setStage(next);});
+   const {response:r,data}=await postAI<KnowledgeAnswer&{error?:string}>("/api/knowledge",{question:q,history},ctl.signal,26000,next=>{if(token===epoch.current)setStage(next);});
    if(!r.ok)throw Error(data.error||"答疑暂未完成");
    // Preserve the exact note revision that supported this answer, even if
    // the open browser tab and the server have different release versions.

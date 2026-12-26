@@ -1,4 +1,5 @@
 "use client";
+import {replyProblem} from "@/lib/ai-client";
 import {practiceId} from '@/lib/practice-id';
 
 import {BranchReplay} from './BranchReplay';
@@ -7,7 +8,7 @@ import {WorkshopImage} from './WorkshopImage';
 import {SceneCards,MaterialArchive} from './SceneCards';
 import {ConversationJump} from './ConversationJump';
 import {sendOnEnter,useWorkshopViewport} from './useWorkshopViewport';
-import {WorkshopLookup,ReplyDetails} from './WorkshopLookup';
+import {WorkshopLookup} from './WorkshopLookup';
 import {answerLocally,explainLocally} from '@/lib/workshop-offline';
 import {useTurnFlow} from './useTurnFlow';
 import {StreamingText,WorkshopThinking} from './StreamingText';
@@ -176,7 +177,7 @@ export function TradeWorkshop(){
  const [preparingImage,setPreparingImage]=useState(false);
  const [sentImages,setSentImages]=useState<Record<string,PreparedTradeImage>>({});
  const [openedImage,setOpenedImage]=useState<PreparedTradeImage|null>(null);
- const [failure,setRetryTurn]=useState<(PendingTradeReply&{busy:boolean;stopped?:boolean})|null>(null);
+ const [failure,setRetryTurn]=useState<(PendingTradeReply&{notice?:string;busy:boolean;stopped?:boolean})|null>(null);
  const [waiting,setWaiting]=useState<PendingTradeReply|null>(null);
  const [latestStreamId,setLatestStreamId]=useState<string|null>(null);
  const busy=!!waiting;
@@ -363,12 +364,12 @@ export function TradeWorkshop(){
    const refundCode=request?.refundStage==='discussing'&&generated?.attachment==='refund-code'&&!hasRefundCode(latest);
    const replyId=practiceId();
    const replyText=[turn.ack,reply.text].filter(Boolean).join('\n');
-   turnFlow.finish(replyId,generated?.meta);
+   turnFlow.finish(replyId,generated?.meta?.engine);
    setLatestStreamId(replyId);
    persist({...latest,...(story?{storySteps:story.steps,meetingPlan:story.meetingPlan,meetingProposal:story.meetingProposal}:{}),messages:[...latest.messages,{id:replyId,role:'buyer',text:replyText,at:new Date().toISOString(),...(refundCode?{refundCode:true}:generated?.lookup?{lookup:generated.lookup}:{})}]});
    speech.speak(replyText);
   }catch(error){
-   if(!controller.signal.aborted&&pendingRun(turn))setRetryTurn({...turn,stopped:false,busy:error instanceof WorkshopChatBusy});
+   if(!controller.signal.aborted&&pendingRun(turn))setRetryTurn({...turn,notice:replyProblem(error),stopped:false,busy:error instanceof WorkshopChatBusy});
   }finally{
    if(pending.current===controller){pending.current=null;setWaiting(null);}
   }
@@ -449,7 +450,7 @@ export function TradeWorkshop(){
   <SiteNav active={run?.decision?'/review':'/simulation'}/>
   <main className="trade-main">
    {run?.decision&&<ReviewRunPicker scenario="trade" id={run.id}/>}
-   <div className="trade-topline"><a className="trade-back" href={historyOnly?'/records?tab=runs':backUrl}><ArrowLeft size={16}/>{historyOnly?'学习记录':'情境选择'}</a>{run&&!run.decision&&<span className="trade-simulation-label">教学模拟 · {refund?'独立挑战':'引导演练'}</span>}</div>
+   <div className="trade-topline"><a className="trade-back" href={historyOnly?'/records?tab=runs':backUrl}><ArrowLeft size={16}/>{historyOnly?'学习记录':'情境选择'}</a>{run&&!run.decision&&<span className="trade-simulation-label">{flow.sourceFor(lastMessage?.id)??'教学模拟'} · {refund?'独立挑战':'引导演练'}</span>}</div>
    {storageIssue&&<p className="trade-notice" role="status">{storageIssue}</p>}
    {run&&!run.decision&&<>
     <section className={'trade-market is-'+view} aria-label="校园二手交易工作台">
@@ -487,7 +488,7 @@ export function TradeWorkshop(){
           <div className="trade-message-meta"><span>{message.role==='seller'?'我':order.buyer}</span>{at&&<time dateTime={at}>{chatTime(at)}</time>}</div>
           {message.text&&<p><StreamingText text={message.text} animate={message.role==='buyer'&&message.id===latestStreamId}/></p>}
           {message.role==='buyer'&&<SceneCards run={run} message={message} onReceipt={()=>openEvidence('screenshot')}/>}
-          {message.lookup?<WorkshopLookup trace={message.lookup} result={message.text} receipt={flow.receipts[message.id]} onReceipt={!refund||canUseRefundCode?()=>openEvidence('screenshot'):undefined}/>:<ReplyDetails receipt={flow.receipts[message.id]}/>}
+          {message.lookup&&<WorkshopLookup trace={message.lookup} result={message.text} onReceipt={!refund||canUseRefundCode?()=>openEvidence('screenshot'):undefined}/>}
           {message.hasImage&&(sentImages[message.id]?<button className="trade-sent-image" type="button" aria-label="查看我发送的图片" onClick={()=>{setOpenedImage(sentImages[message.id]);setPanel('sentImage');}}>
            <WorkshopImage {...sentImages[message.id]} alt=""/>
           </button>:<p className="trade-image-placeholder">[图片原件未保存]</p>)}
@@ -508,7 +509,7 @@ export function TradeWorkshop(){
       }}>
        {draftImage&&<div className="trade-image-draft">
         <WorkshopImage {...draftImage} loading="eager" alt="待发送图片预览"/>
-        <p>启用云端识图时，图片会发给视觉模型。请先遮挡姓名、手机号等个人信息。</p>
+        <p>图片仅供本轮对话参考，不会更改订单。启用云端识图时，图片会发送给 AI 服务。请先遮挡个人信息。</p>
         <button className="trade-image-control" disabled={preparingImage} type="button" aria-label="移除待发送图片" onClick={()=>{setDraftImage(null);setImageIssue('');}}><X size={17} aria-hidden="true"/></button>
        </div>}
        <div>
@@ -524,7 +525,7 @@ export function TradeWorkshop(){
        {preparingImage&&<p role="status">正在处理图片…</p>}
        {imageIssue&&<p role="status">{imageIssue}</p>}
         {missingImage&&!draftImage&&<p className="workshop-chat-retry" role="status">上次的图片还没有回复。图片未保存，如需继续请重新选择。</p>}
-       {retryTurn&&<p className="workshop-chat-retry"  role="status">{retryTurn.stopped?'已停止等待。':missing?'上一条待回复':retryTurn.busy?'会话暂忙。':'会话连接中断。'}<button type="button" onClick={()=>void getReply(retryTurn)}>{missing||retryTurn.stopped?'继续获取回复':retryTurn.busy?'再试一次':'重新连接'}</button>{!retryTurn.request.image&&<button type="button" onClick={()=>void getReply(retryTurn,true)}>用本地回复</button>}</p>}
+       {retryTurn&&<p className="workshop-chat-retry"  role="status">{retryTurn.stopped?'已停止等待。':missing?'上一条待回复':retryTurn.busy?'会话暂忙。':failure?.notice??'未收到回复，请重试。'}<button type="button" onClick={()=>void getReply(retryTurn)}>{missing||retryTurn.stopped?'继续获取回复':retryTurn.busy?'再试一次':'重新连接'}</button>{!retryTurn.request.image&&<button type="button" onClick={()=>void getReply(retryTurn,true)}>用本地回复</button>}</p>}
       </form>
       </section>
      </div>:<section className="trade-orders" aria-label="本人卖家订单">

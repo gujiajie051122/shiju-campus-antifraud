@@ -22,3 +22,8 @@
  .preview{width:calc(100% - 24px);margin-top:14px;padding:15px}
  .banner strong{display:block}
 }
+.reviewSummary{margin:8px 0;max-height:260px;overflow:auto;background:#f4f7f5;border-radius:5px;padding:4px 12px}
+.reviewSummary>div{padding:8px 0}
+.reviewSummary>div+div{border-top:1px solid #d6e0da}
+.reviewSummary dt{font-weight:600;color:#24543f}
+.reviewSummary dd{white-space:pre-wrap;margin:2px 0 0}

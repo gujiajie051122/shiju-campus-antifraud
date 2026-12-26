@@ -1,4 +1,4 @@
-import {recruiterTurn,asksDutiesAfterDecliningFee} from './recruiter-turn.ts';
+import {recruiterTurn,asksDutiesAfterDecliningFee,learningHoursReply} from './recruiter-turn.ts';
 import {questionPoints,feeCondition,type FeeCondition} from './job-questions.ts';
 import {jobActionReply} from './job-grounding.ts';
 import {jobMaterialReply} from './job-materials.ts';
@@ -127,6 +127,18 @@ export function jobAnswerMenu(input:JobChatInput):Record<string,string>{
   return menu;
 }
 
+// A general request for 工作安排 asks both what the student does and when.
+// Keep the original message intact for the dialogue, evidence and story state.
+function jobTopicText(raw:string){
+ const text=raw.normalize('NFKC').replace(/\s+/g,'');
+ const correction=/^(?:我)?(?:不是问|没问|问的不是)(?:工作安排|工作内容|排班|时间|工作时间|工时)[,。](?:而是|我问的是|我是问|是问)(工作安排|工作内容|排班|时间|工作时间|工时)[呢啊呀?。!]*$/.exec(text);
+ return (correction?.[1]??text)
+  .replace(/(?:工作|兼职|岗位)(?:的|是)?(?:平时|一般|具体|都)?(?:怎么|怎样|咋|如何)?安排(?=的|是|有|和|跟|及|与|呢|啊|呀|吧|吗|嘛|啥|还|[?。!,、]|$)/g,'工作内容和时间')
+  .replace(/(?:工作|兼职|岗位)(?=和(?:上班)?时间|与工时)/g,'工作内容')
+  .replace(/(?:工作|上班)时段|上班(?:是|的)?(?:具体|一般)?(?:怎么|咋|如何|怎样)?安排|上几天班|班次|(?:怎么|咋|如何)(?:上班|排班)|(?:一天|每天|一周|每周)(?:做|上|要|干)?几个钟(?:头)?/g,'工作时间')
+  .replace(/^(?:那|请问|具体|一般|平时|说说|讲讲|我|要|需要|得|主要){0,5}(?:干什么|干嘛|做啥|做些什么|具体工作|工作任务|工作职责|工作内容)(?:的|呢|啊|呀|吗|嘛|啥|[?。!])*$/,'工作内容');
+}
+
 const patterns:[string,RegExp][]=[
  ['pay',/工资|报酬|薪|结算|发钱|日结|时薪|按天结|按日结|当天结|每天结|月结|结账的?日子|每小时多少|什么时候结|工时.{0,6}何时结|按(?:日|天)发|结(?:本月|上月|当月)|按(?:天|小时|日)(?:计薪|计酬|算钱|收费|还是按)|按(?:小时|天|日)(?:算|计)(?:的|吗|呢|呀|[?？。]|$)/],
  ['requirement',/收费|培训|软件|共享|安装|入职|押金|保证金|费用|交钱|付钱|交费|缴费|办理/],
@@ -168,6 +180,12 @@ export function jobTurnPlan(input:JobChatInput):string[]{
  if(jobActionReply(input))return ['actionStatus'];
  if(jobMaterialReply(input))return ['material'];
  const text=declinesJobStep(input.text)?jobClauses(input.text).filter(part=>!declinedStep.test(part)).join('，'):input.text;
+ const topicText=jobTopicText(text);
+ if(/^(?:那|这个|平时|具体|一般|都){0,3}(?:怎么|如何|咋)(?:安排|排)(?:的|呢|呀|啊|[?。!])*$/.test(topicText)){
+  const prior=input.quote?.text??input.history.at(-1)?.content??'';
+  if(input.mode==='learning'&&input.history.length===1&&!input.quote)return topicText.includes('安排')?['work','time']:['time'];
+  if(/排班|小时|课表|有空|空闲|时段|哪天没课/.test(prior))return ['time'];
+ }
  const menu=jobAnswerMenu(input),result:string[]=[];
  if(asksAboutPhotography(input))result.push('work');
  if(/^(?:请问|那|所以)?(?:你们?|这边|你这边|这家|这个|那个)?(?:的)?(?:工作室|公司|单位)(?:的)?(?:全名|名字|名称|全称)?(?:叫(?:什么|啥)(?:名字)?|是什么|是啥|叫什么来着)[啊呢呀?？。]*$/.test(text))return ['organization'];
@@ -194,21 +212,22 @@ export function jobTurnPlan(input:JobChatInput):string[]{
   if(paymentMethodQuestion.test(text))result.push('paymentMethod');
   else if(!contextual&&feePresenceQuestion.test(text)&&!/为什么|为啥|凭什么|能不能|可不可以|退/.test(text))result.push('feePresence');
  }
- for(const [id,pattern] of [...patterns].sort((a,b)=>text.search(a[1])-text.search(b[1]))){
+ for(const [id,pattern] of [...patterns].sort((a,b)=>topicText.search(a[1])-topicText.search(b[1]))){
   if(id==='requirement'&&result.some(topic=>topic==='paymentMethod'||topic==='feePresence')&&!/安装|软件|共享|押金/.test(text))continue;
   if(id==='time'&&/什么时候结|工时.{0,10}(?:结|付)|报酬和工时.{0,12}书面/.test(text)&&!/几小时|几个小时|排班|每周|周末/.test(text))continue;
   if(id==='time'&&result.includes('paymentMethod')&&!/排班|工时|周几|工作|几小时/.test(text))continue;
   const contactQuestion=result.includes('contactResult')||result.includes('contactProof')||result.includes('contactClaim');
   if(id==='proof'&&(contactQuestion||processApproval)&&!/合同|执照|证件/.test(text))continue;
   if(id==='work'&&contactQuestion&&!pattern.test(text.replace(/负责[^，。！？,.!?]{0,12}对接/g,'')))continue;
-  if(pattern.test(text)&&(!contextual||!['verify','requirement','channel'].includes(id)))result.push(id);
+  if(pattern.test(topicText)&&(!contextual||!['verify','requirement','channel'].includes(id)))result.push(id);
  }
  if(!result.length&&/多少钱/.test(text))result.push('pay');
  if(!result.length&&input.mode!=='authorized'&&/^(?:好(?:的|吧|了)?|嗯+|行(?:吧|的)?|可以(?:的|啊)?|知道了|明白了|了解了)[。！？.!?\s]*$/.test(text))result.push('acknowledgement');
  if(!result.length&&/你好|您好/.test(text))result.push('greeting');
  if(!result.length&&/为什么|什么意思|这(个|项|是)|那(个|项|是|呢)|详细|具体|再说|还有呢|确定吗/.test(text)){
   const context=input.quote?.text??[...input.history].reverse().find(h=>h.role==='user')?.content??'';
-  result.push(...patterns.filter(([,pattern])=>pattern.test(context)).map(([id])=>id));
+  const prior=jobTopicText(context);
+  result.push(...patterns.filter(([,pattern])=>pattern.test(prior)).map(([id])=>id));
   if(!result.length)result.push('clarification');
  }
  return [...new Set(result.length?result:['unknown'])].slice(0,4);
@@ -231,9 +250,20 @@ export function askedJobRequirements(input:JobChatInput){
 export function jobTurnReply(input:JobChatInput,selection=jobTurnPlan(input)):string{
  const personal=!selection.includes('refuse')&&recruiterTurn(input);
  if(!input.closed&&!selection.includes('refuse')&&asksDutiesAfterDecliningFee(input))
-  return '行，费用先不谈。你主要帮我整理公开的活动资料，再写些校园活动文案。';
+  return '行，费用先不谈。你主要帮我整理公开的活动资料，再写些校园活动文案。'+(selection.includes('time')?learningHoursReply(input):'');
+ const dutiesAndHours=input.mode==='learning'&&selection.includes('work')&&selection.includes('time');
+ if(dutiesAndHours&&/没(?:有)?(?:同意|答应)(?:过|了)?入职/.test(input.text))
+  return '我知道你只是问问，还没答应入职。主要是整理公开活动资料、写校园活动文案，每周大约6小时。';
+ if(dutiesAndHours&&personal&&/有空|没课|有时间/.test(input.text))
+  return '主要是帮我整理公开活动资料、写校园活动文案，每周大约6小时。'+personal.reply;
  if(personal)return personal.reply;
  const menu=jobAnswerMenu(input);
+ if(input.mode==='learning'&&selection.every(id=>id==='work'||id==='time'||id==='pay')){
+  menu.work='你主要帮我整理公开活动资料，再写一些校园活动文案。';
+  if(selection.includes('time')&&!/联系|再谈|再聊/.test(input.text))menu.time=learningHoursReply(input);
+  if(selection.length===2&&dutiesAndHours&&!declinesJobStep(input.text)&&!/第[一1]天/.test(input.text))
+   return menu.work+menu.time;
+ }
  if(input.storyVersion===2&&selection.length===1&&selection[0]==='pay'&&/月结|结(?:本月|上月|当月)|工时.{0,7}什么时候结/.test(input.text))
   return '每月10日结算的是上个月的工时。我跟你核对实际工时后，按每小时32元算。';
  if(input.storyVersion===2&&selection.length===1&&selection[0]==='pay'&&/按(?:天|小时|日)(?:还是按|计薪|计酬|算)/.test(input.text))
@@ -243,7 +273,7 @@ export function jobTurnReply(input:JobChatInput,selection=jobTurnPlan(input)):st
  if(points.length)return [...points.map(p=>p.answer),...selection.filter(id=>['pay','time','work'].includes(id)).map(id=>menu[id])].join('');
  if(selection.includes('actionStatus')){
   const status=jobActionReply(input)??menu.unknown;
-  const extra=jobClauses(input.text).filter(q=>!jobActionReply({...input,text:q})&&/工时|多少小时|报酬|结算|工资|时薪|工作内容|具体做什么/.test(q));
+  const extra=jobClauses(input.text).filter(q=>!jobActionReply({...input,text:q})&&/工时|多少小时|报酬|结算|工资|时薪|工作内容|工作时间|具体做什么/.test(jobTopicText(q)));
   return [status,...new Set(extra.map(q=>jobTurnReply({...input,text:q})))].join('\n');
  }
  if(selection.includes('material'))return jobMaterialReply(input)??menu.unknown;

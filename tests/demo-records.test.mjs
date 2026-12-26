@@ -11,7 +11,7 @@ import {newTradeRun,readTradeHistory,tradeHistoryKey,validTradeRun} from '../lib
 import {sameCase} from '../lib/story-branches.ts';
 import {scenarioRecords} from '../lib/scenario-records.ts';
 import {learningKey,readLearning,quizItems} from '../lib/learning.ts';
-import {formatKnowledgeLabel,formatWorkshopMeta} from '../lib/provider-labels.ts';
+import {formatKnowledgeLabel,formatWorkshopMeta,serviceNotice,savedReviewNotice} from '../lib/provider-labels.ts';
 import {SECURITY_HEADERS,withSecurityHeaders} from '../lib/security-headers.ts';
 import {jobActionReply} from '../lib/job-grounding.ts';
 import {jobMaterialReply,briefTitle} from '../lib/job-materials.ts';
@@ -138,14 +138,23 @@ test('bad imports and quota failures do not leave a partial restore',()=>{
  assert.equal(storage.getItem(JOB_HISTORY_KEY),old);
 });
 
-test('formatKnowledgeLabel and formatWorkshopMeta reflect provider and failover state',()=>{
- assert.equal(formatKnowledgeLabel('model','bailian-flash',['bailian-flash']),'知识讲解 · 百炼 Qwen3.8-Flash');
- assert.equal(formatKnowledgeLabel('model','bailian-plus',['bailian-flash','bailian-plus']),'知识讲解 · 百炼 Qwen3.7-Plus（已自动切换）');
- assert.equal(formatKnowledgeLabel('retrieval'),'已收录知识要点 · 本地检索');
+test('visitor labels describe the answer source without operational details',()=>{
+ assert.equal(formatKnowledgeLabel('model'),'知识讲解 · AI 整理');
+ assert.equal(formatKnowledgeLabel('retrieval'),'已收录知识要点');
  assert.equal(formatKnowledgeLabel('none'),'资料边界');
- assert.equal(formatWorkshopMeta({engine:'model',provider:'bailian-flash',attempts:['bailian-flash'],ms:1050}),'百炼 Qwen3.8-Flash · 1.1s');
- assert.equal(formatWorkshopMeta({engine:'model',provider:'bailian-plus',attempts:['bailian-flash','bailian-plus'],ms:1890}),'百炼 Qwen3.7-Plus（已自动切换） · 1.9s');
- assert.equal(formatWorkshopMeta({engine:'rules'}),'本地规则引擎');
+ assert.equal(formatWorkshopMeta({engine:'model',provider:'bailian-flash',attempts:['bailian-flash'],ms:1050}),'AI 回复');
+ assert.equal(formatWorkshopMeta({engine:'model',provider:'bailian-plus',attempts:['bailian-flash','bailian-plus'],ms:1890}),'AI 回复');
+ assert.equal(formatWorkshopMeta({engine:'rules',attempts:['bailian-plus'],ms:540}),'本地回复');
+ assert.equal(formatWorkshopMeta(),'');
+});
+test('quota and stored warnings use visitor copy without echoing provider messages',()=>{
+ const raw='百炼 Qwen3.7-Plus · 1.9s';
+ const notice=serviceNotice({budgetCode:'provider_daily',warning:raw});
+ assert.match(notice,/额度已用完.*零点恢复/);
+ assert.equal(savedReviewNotice(notice),notice);
+ assert.equal(serviceNotice({budgetCode:'constructor',warning:raw},'请重试'),'请重试');
+ assert.equal(savedReviewNotice(raw),serviceNotice({warning:raw}));
+ assert.doesNotMatch(savedReviewNotice(raw),/百炼|Qwen|1.9s/);
 });
 
 test('withSecurityHeaders adds hardening headers without overwriting existing ones',async()=>{

@@ -15,6 +15,12 @@ try{
  // Use an installed Chrome, or the Playwright Chromium downloaded by the team.
  browser=await chromium.launch({channel:'chrome',headless:true}).catch(()=>chromium.launch({headless:true}));
 const errors=[];
+const internalDetails=/本轮处理记录|本轮采用|调用顺序|核对上下文|选择查询字段|切换模型|校验返回内容|本地只读查询|模型工具调用|Function Calling|结构化查询|百炼|Qwen\d|bailian-|毫秒|[0-9.]+ 秒/iu;
+async function checkVisitorMessages(area){
+ // Check collapsed details too. Internal diagnostics must not be rendered.
+ assert.equal(await area.locator('.turn-detail,.turn-steps').count(),0);
+ assert.doesNotMatch(await area.textContent(),internalDetails);
+}
 for(const width of [360,390,768,1366]){
  const page=await browser.newPage({viewport:{width,height:844}});
  page.setDefaultTimeout(12000);
@@ -74,10 +80,13 @@ for(const width of [390,1366]){
   const input=tab.getByRole('textbox',{name:'发送聊天消息'});
   await input.fill('培训说明上要交多少钱？');
   await tab.getByRole('button',{name:'发送',exact:true}).click();
-  const query=tab.locator('.workshop-lookup:not(.turn-detail)').last();
+  const query=tab.locator('.workshop-lookup').last();
   await query.locator('summary').click();
   await query.locator('.lookup-snapshot').waitFor();
-  assert.match(await query.innerText(),/本地只读查询/);
+  assert.match(await query.innerText(),/本地查阅 · 本轮模拟资料/);
+  assert.match(await query.innerText(),/费用说明/);
+  assert.equal(await query.getByRole('button',{name:'查看办理附件'}).count(),1);
+  await checkVisitorMessages(tab.locator('.job-chat-scroll'));
   assert.match(await query.innerText(),/298/);
   await tab.waitForFunction(()=>{
    const frame=document.querySelector('.job-chat-scroll')?.getBoundingClientRect();
@@ -176,6 +185,7 @@ for(const width of [390,1366])for(const [i,run] of [makeJobRun('learning'),makeJ
   await send('只撤回第一条，另一条不变');
   assert.equal((await getRun()).promises.filter(p=>p.active).length,1);
   const history=page.locator(job?'.job-chat-scroll':'.trade-messages');
+  await checkVisitorMessages(history);
   await page.waitForTimeout(250);
   if(await history.evaluate(e=>e.scrollHeight>e.clientHeight+60)){
     await history.evaluate(e=>{e.scrollTop=0});

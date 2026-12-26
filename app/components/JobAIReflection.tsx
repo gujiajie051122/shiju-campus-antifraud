@@ -1,7 +1,9 @@
 "use client";
+import {serviceNotice,savedReviewNotice} from "@/lib/provider-labels";
+import {postAI,requireActive} from "@/lib/ai-client";
 import {useEffect,useRef,useState} from 'react';
 import {Sparkles} from 'lucide-react';
-import {flowHeaders,readFlow,type FlowStage} from '@/lib/flow-stream';
+import type {FlowStage} from '@/lib/flow-stream';
 import {WorkshopThinking} from './StreamingText';
 import styles from './RecordTools.module.css';
 import {ReviewCoach} from './ReviewCoach';
@@ -27,8 +29,10 @@ type ReflectionProps={
  onSave:(record:ReflectionRecord)=>boolean;returnTo:string;jumpId?:string;
 };
 
+class ReflectionNotice extends Error {}
+
 export function recordedReflectionStatus(saved?:ReflectionRecord){
- return saved?(saved.selection.engine==='model'?'AI整理 · 已保存':'规则摘要 · 已保存'):'尚未生成';
+ return saved?(saved.selection.engine==='model'?'AI整理 · 已保存':'本地摘要 · 已保存'):'尚未生成';
 }
 
 export function RecordedAIReflection({run,history,request,basis,context,saved,onSave,jumpId}:ReflectionProps){
@@ -51,20 +55,20 @@ export function RecordedAIReflection({run,history,request,basis,context,saved,on
   try{
    const wait=waitForWorkshopReflection(ctl.signal);
    if(wait){setPhase('preparing');await wait;}
-   ctl.signal.throwIfAborted();
+   requireActive(ctl.signal);
    setPhase('generating');
-   const response=await fetch('/api/reflection',{method:'POST',headers:{...flowHeaders,'Content-Type':'application/json'},body:JSON.stringify({...request,consent:true}),signal:AbortSignal.any([ctl.signal,AbortSignal.timeout(25000)])});
-   const payload=await readFlow(response,setStage);if(ctl.signal.aborted)return;
+   const {response,data:payload}=await postAI('/api/reflection',{...request,consent:true},ctl.signal,25000,setStage);
+   if(ctl.signal.aborted)return;
    if(!payload||typeof payload!=='object')throw Error('复盘返回格式不正确，已保留操作摘要。');const raw=payload as Record<string,unknown>;
-   if(!response.ok)throw Error(typeof raw.error==='string'?raw.error:'AI复盘暂未完成，请稍后重试。');
-   const selection=validateContextSelection(raw,context);if(!selection||(raw.engine!=='model'&&raw.engine!=='rules'))throw Error('返回内容无法与本轮依据对应，已保留操作摘要。');
+   if(!response.ok)throw new ReflectionNotice(serviceNotice(raw,'AI 复盘暂未完成，请稍后重试。'));
+   const selection=validateContextSelection(raw,context);if(!selection||(raw.engine!=='model'&&raw.engine!=='rules'))throw new ReflectionNotice('返回内容无法与本轮依据对应，已保留操作摘要。');
    setSignin(raw.budgetCode==='signin');
-   if(saved?.selection.engine==='model'&&raw.engine==='rules')throw Error('这次未能重新整理，之前保存的复盘可以继续查看。');
+   if(saved?.selection.engine==='model'&&raw.engine==='rules')throw new ReflectionNotice('这次未能重新整理，之前保存的复盘可以继续查看。');
    const feedback=saved?.selection.factorId===selection.factorId?saved?.feedback:undefined;
-   const record:ReflectionRecord={basis,createdAt:new Date().toISOString(),selection:{engine:raw.engine,...selection,...(raw.engine==='rules'?{warning:typeof raw.warning==='string'?raw.warning.slice(0,400):'本次未获得模型整理，显示规则摘要；可稍后重试。'}:{})},practice:saved?.practice??[],...(feedback?{feedback}:{})};
-   if(!onSave(record))throw Error('复盘未能保存，请检查浏览器存储后重试。');
+   const record:ReflectionRecord={basis,createdAt:new Date().toISOString(),selection:{engine:raw.engine,...selection,...(raw.engine==='rules'?{warning:serviceNotice(raw)}:{})},practice:saved?.practice??[],...(feedback?{feedback}:{})};
+   if(!onSave(record))throw new ReflectionNotice('复盘未能保存，请检查浏览器存储后重试。');
    if(!feedback)setNote('');
-  }catch(e){if(!ctl.signal.aborted)setError(e instanceof Error&&e.name==='TimeoutError'?'等待超时，下面的操作摘要仍可查看，请稍后重试。':e instanceof Error?e.message:'连接暂不可用，下面的操作摘要仍可查看。');}
+  }catch(e){if(!ctl.signal.aborted)setError(e instanceof Error&&e.name==='TimeoutError'?'等待超时，下面的操作摘要仍可查看，请稍后重试。':e instanceof ReflectionNotice?e.message:'复盘暂未完成，下面的操作摘要仍可查看。');}
   finally{if(pending.current===ctl){pending.current=null;setPhase(null);}}
  }
  function feedback(status:ReviewFeedback['status']){
@@ -93,20 +97,26 @@ export function RecordedAIReflection({run,history,request,basis,context,saved,on
   {selected.length>0&&<details className="job-ai-selected"><summary>查看整理重点与原始依据</summary>
    {selected.map(f=><article className="job-ai-focus" key={f.id}><h3>{f.title}</h3><p>{f.text}</p>{evidence(f.evidenceIds)}</article>)}
   </details>}
-  {saved?.selection.warning&&<p className="job-ai-notice" role="status">{saved.selection.warning}</p>}
+  {saved?.selection.warning&&<p className="job-ai-notice" role="status">{savedReviewNotice(saved.selection.warning)}</p>}
   {factor&&<div className="job-ai-factor"><h3>{factor.title} · {saved?.feedback?({confirm:'已确认',reject:'已修正',unsure:'暂未确定'}[saved.feedback.status]):'待你确认'}</h3><p>{saved?.feedback?.status==='reject'?'你已表示不符合，后续不沿用这条解释。':factor.question}</p>{evidence(factor.evidenceIds)}<label>补充你的想法（选填，仅保存在本机）<textarea placeholder="选下方的判断时一起保存" rows={2} maxLength={300} value={note} disabled={!!phase} onChange={e=>setNote(e.target.value)}/></label>{note.trim()!==(saved?.feedback?.note??'')&&<small role="status">补充内容尚未保存，请选择下方一项提交。</small>}<div className="job-ai-feedback" role="group" aria-label="确认或修正AI复盘">{([['confirm','符合'],['reject','不符合'],['unsure','还不确定']] as const).map(([id,label])=><button key={id} aria-pressed={saved?.feedback?.status===id} disabled={!!phase} onClick={()=>feedback(id)}>{label}</button>)}</div>{saved?.feedback&&note.trim()===saved.feedback.note&&<p role="status">你的{saved.feedback.status==='confirm'?'确认':saved.feedback.status==='reject'?'修正':'保留判断'}已保存，可随时更改。</p>}</div>}
   {canGenerate&&<div className="job-ai-generate" role="group" aria-label="生成 AI 复盘">
    <details className={styles.disclosure}><summary>查看将发送的内容</summary>
     <p>系统会根据操作记录、判断和剧情选择整理证据。涉及费用条件、任务范围或流水归属时，只发送相应的选项摘要，供模型挑选复盘重点与练习方向。聊天原文、上传图片和复盘备注不会随此次请求发送。</p>
     {context.reason&&<p><strong>已保存的判断理由将按原文发送</strong><br/>{context.reason.text}</p>}
     <p>请确认内容不含个人信息。你也可以直接完成下方练习。</p>
-    <details><summary>查看操作摘要和判断数据</summary><pre>{JSON.stringify(request,null,2)}</pre></details>
+    <details><summary>查看本轮操作和判断摘要</summary>
+     <p>系统会发送情境、操作与所选条件的编号。下方按演练中的含义展示，便于核对。</p>
+     <dl className={styles.reviewSummary}>
+      <div><dt>演练情境</dt><dd>{'tradeInput' in request?(request.tradeInput.scenario==='refund'?'校园二手交易 · 订单退款':'校园二手交易 · 教材交付'):(request.jobInput.mode==='learning'?'求职兼职 · 群内招聘':'求职兼职 · 入职面试')}</dd></div>
+      {context.evidence.filter(item=>item.id!=='trace'&&item.id!==('jobInput' in request?request.jobInput:request.tradeInput).selfReport?.id).map(item=><div key={item.id}><dt>{item.title}</dt><dd>{item.text}</dd></div>)}
+     </dl>
+    </details>
    </details>
    <label><input type="checkbox" checked={consent} onChange={e=>{
    setConsent(e.target.checked);
    if(!e.target.checked)pending.current?.abort();
   }}/>同意将本轮操作摘要{turns||context.evidence.some(e=>['dialogue-terms','job-fee-condition','job-task-scope','trade-payment-trace'].includes(e.id))?'（含剧情选项和约定摘要）':''}、提交的判断和已保存的理由发送至已配置的模型服务</label><small>不发送聊天原文{trade?'或截图':''}。按模型请求次数计入额度，自动切换时可能使用多次。生成结果会保存在本轮记录中。</small><button className="job-ai-generate-button" disabled={!consent||Boolean(phase)} onClick={()=>void generate()}>{phase?<WorkshopThinking stage={stage}/>:<><Sparkles size={16}/>{saved?.selection.engine==='model'?'重新整理理由':saved?'重试AI复盘':'生成AI复盘'}</>}</button></div>}
-  {signin&&<p className="job-ai-notice" role="status">当前环境需要鉴权后才能启用云端 AI 复盘，仍可继续查看下方规则摘要与判断依据。</p>}
+  {signin&&<p className="job-ai-notice" role="status">登录后可使用 AI 复盘。下方的操作摘要和判断依据仍可查看。</p>}
   {error&&<p className="job-ai-notice" role="status">{error}</p>}
   <ReviewCoach run={run} history={history} context={context} basis={basis} saved={saved} busy={!!phase} onSave={onSave}/>
  </section>;

@@ -1,6 +1,6 @@
 export async function readJSON(request:Request,max=16000):Promise<{value:unknown}|{response:Response}>{
  const origin=request.headers.get("origin");
- const originError=origin&&origin!==new URL(request.url).origin
+ const originError=origin&&origin!==new URL(request.url).origin&&origin!=="https://shiju-campus-national-2026.netlify.app"
   ? Response.json({error:"请求来源不匹配"},{status:403})
   : null;
  const reader=request.body?.getReader();

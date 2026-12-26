@@ -1,27 +1,26 @@
 import {useState} from 'react';
 import type {FlowStage} from '@/lib/flow-stream';
-import type {ReplyMeta} from '@/lib/provider-labels';
+import {formatWorkshopMeta,type ReplyMeta} from '@/lib/provider-labels';
 
-export type TurnReceipt={meta:ReplyMeta;events:FlowStage[]};
-// Ephemeral display only. Keep operational telemetry out of exported student records.
+// The header identifies only the current reply. Do not retain a route, timing,
+// or model history, or attribute an old response to a new turn after replay.
 export function useTurnFlow(){
  const [stage,setStage]=useState<FlowStage>('planning');
- const [receipts,setReceipts]=useState<Record<string,TurnReceipt>>({});
+ const [latest,setLatest]=useState<{id:string;engine:ReplyMeta['engine']}>();
  function begin(signal:AbortSignal){
-  const events:FlowStage[]=[];
   setStage('planning');
   return {
    report(value:FlowStage){
-    if(signal.aborted)return;
-    setStage(value);
-    events.push(value);
+    if(!signal.aborted)setStage(value);
    },
-   finish(id:string,meta?:ReplyMeta){
-    if(signal.aborted||!meta)return;
-    const entry={meta,events};
-    setReceipts(old=>({...Object.fromEntries(Object.entries(old).slice(-19)),[id]:entry}));
+   finish(id:string,engine?:ReplyMeta['engine']){
+    if(!signal.aborted)setLatest(engine?{id,engine}:undefined);
    }
   };
  }
- return {stage,begin,receipts};
+ function sourceFor(id?:string){
+  if(!latest||latest.id!==id)return;
+  return formatWorkshopMeta(latest);
+ }
+ return {stage,begin,sourceFor};
 }

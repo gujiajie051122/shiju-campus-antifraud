@@ -9,9 +9,5 @@
 .workshop-lookup .workshop-lookup-body button{font:inherit;cursor:pointer;color:#165f49;border:0;background:transparent;padding:.22rem .12rem;text-decoration:underline;text-underline-offset:3px}
 .workshop-lookup :is(summary,button):focus-visible{outline:2px solid #13624c;outline-offset:2px}
 
-.workshop-lookup.turn-detail{margin-top:.32rem;font-size:12px}
-.workshop-lookup.turn-detail summary{padding:.1rem .15rem;border:none;background:none;color:#53655c}
 .workshop-lookup .workshop-lookup-body .lookup-snapshot{display:grid;gap:.18rem;border-block:1px solid #d3e4d9;padding:.48rem 0;color:#203931;font-size:14px;line-height:1.55}
 .workshop-lookup .lookup-snapshot strong{font-size:12px;color:#496355}
-.workshop-lookup .workshop-lookup-body .turn-steps{color:#215844;margin-block:.3rem}
-.workshop-lookup .workshop-lookup-body small+small{margin-top:.22rem}

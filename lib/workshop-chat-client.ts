@@ -1,4 +1,5 @@
-import {flowHeaders,readFlow,type FlowListener} from './flow-stream.ts';
+import type {FlowListener} from './flow-stream.ts';
+import {postAI,requireActive,AIRequestUnavailable} from './ai-client.ts';
 import {planLookup,type LookupInput,type LookupPlan} from './workshop-plan.ts';
 import {executeLookup,fallbackLookup} from './workshop-lookup.ts';
 import {validTrace,type ToolTrace} from './workshop-catalog.ts';
@@ -16,7 +17,7 @@ export class WorkshopChatReplyRejected extends Error {}
 let reflectionReadyAt=0;
 
 export function waitForWorkshopReflection(signal:AbortSignal):Promise<void>|undefined{
- signal.throwIfAborted();
+ requireActive(signal);
  const delay=Math.ceil(reflectionReadyAt-performance.now());
  if(delay<=0)return;
  return new Promise((resolve,reject)=>{
@@ -26,7 +27,7 @@ export function waitForWorkshopReflection(signal:AbortSignal):Promise<void>|unde
   },delay);
   function cancel(){
    clearTimeout(timer);
-   reject(signal.reason);
+   reject(signal.reason??new DOMException('已停止等待','AbortError'));
   }
   signal.addEventListener('abort',cancel,{once:true});
  });
@@ -34,11 +35,8 @@ export function waitForWorkshopReflection(signal:AbortSignal):Promise<void>|unde
 
 export async function requestWorkshopReply(input:object,signal:AbortSignal,maxLength:number,hasImage=false,timeoutMs=22000,onStage?:FlowListener){
  const started=Date.now();
- const response=await fetch(hasImage?'/api/dialogue?attachment=image':'/api/dialogue',{
-  method:'POST',headers:{...flowHeaders,'Content-Type':'application/json'},body:JSON.stringify(input),
-  signal:AbortSignal.any([signal,AbortSignal.timeout(timeoutMs)]),
- });
- const data=await readFlow(response,onStage) as {reply?:unknown;lookup?:unknown;attachment?:unknown;budgetCode?:unknown;connectionInterrupted?:unknown;replyRejected?:unknown;engine?:unknown;provider?:unknown;attempts?:unknown;reflectionWaitMs?:unknown}|null;
+ const {response,data}=await postAI<{reply?:unknown;lookup?:unknown;attachment?:unknown;budgetCode?:unknown;connectionInterrupted?:unknown;replyRejected?:unknown;engine?:unknown;provider?:unknown;attempts?:unknown;reflectionWaitMs?:unknown}|null>(
+  hasImage?'/api/dialogue?attachment=image':'/api/dialogue',input,signal,timeoutMs,onStage);
  // Older deployments do not send the remaining interval with the reply.
  const wait=data?.reflectionWaitMs;
  if(response.ok&&(data?.engine==='model'||Number.isSafeInteger(wait))){
@@ -49,8 +47,9 @@ export async function requestWorkshopReply(input:object,signal:AbortSignal,maxLe
  if(!usableRule&&(data?.budgetCode==='rapid'||data?.budgetCode==='busy'))throw new WorkshopChatBusy();
  if(data?.replyRejected===true)throw new WorkshopChatReplyRejected();
  const retryable=data?.budgetCode==='unavailable'||(data?.budgetCode===undefined&&data?.connectionInterrupted===true);
- if(!response.ok||retryable||typeof data?.reply!=='string'||!data.reply.trim()||data.reply.length>maxLength)
-  throw Error('No usable conversation reply');
+ if(!response.ok||retryable)throw new AIRequestUnavailable('在线服务暂时不可用，请稍后重试。');
+ if(typeof data?.reply!=='string'||!data.reply.trim()||data.reply.length>maxLength)
+  throw new WorkshopChatReplyRejected();
  const meta:ReplyMeta={
   engine:data.engine==='model'?'model':'rules',
   ...(typeof data.provider==='string'?{provider:data.provider}:{}),
@@ -66,30 +65,30 @@ async function requestLookup(input:LookupInput,plan:LookupPlan,signal:AbortSigna
  const job='mode' in input;
  try{
   const response=await requestWorkshopReply(job?{jobWorkshop:true,...input}:{tradeWorkshop:true,...input},signal,job?480:180,false,8000,onStage);
-  signal.throwIfAborted();
+  requireActive(signal);
   if(validTrace(response.lookup,plan.scope)){
    const result=executeLookup(input,plan,response.lookup);
    if(result&&result.reply===response.text&&!response.attachment)return {text:result.reply,lookup:result.lookup,meta:response.meta};
   }
- }catch{signal.throwIfAborted();}
+ }catch{requireActive(signal);}
  const safe=fallbackLookup(input,plan);
  if(safe)return {text:safe.reply,lookup:safe.lookup,meta:{engine:'rules' as const}};
  return {text:job?'你想核对岗位说明或附件中的哪一项？':'你想看付款截图上的哪一项？',meta:{engine:'rules' as const}};
 }
 
 export async function requestJobWorkshopReply(input:JobChatInput,signal:AbortSignal,onLookup?:(trace:ToolTrace)=>void,onMeta?:(meta:ReplyMeta)=>void,onStage?:FlowListener){
- signal.throwIfAborted();
+ requireActive(signal);
  const plan=planLookup(input);
  if(plan){
   const result=await requestLookup(input,plan,signal,onStage);
-  signal.throwIfAborted();
+  requireActive(signal);
   if(result.lookup)onLookup?.(result.lookup);
   if(result.meta)onMeta?.(result.meta);
   return result.text;
  }
  const topics=jobTurnPlan(input);
- if(topics.includes('material')||topics.includes('actionStatus')){signal.throwIfAborted();onMeta?.({engine:'rules'});return jobTurnReply(input,topics);}
- signal.throwIfAborted();
+ if(topics.includes('material')||topics.includes('actionStatus')){requireActive(signal);onMeta?.({engine:'rules'});return jobTurnReply(input,topics);}
+ requireActive(signal);
  try{
   const reply=await requestWorkshopReply({jobWorkshop:true,...input},signal,2000,false,22000,onStage);
   if(validJobRoleReply({reply:reply.text},input,topics)){onMeta?.(reply.meta);return reply.text;}
@@ -98,13 +97,13 @@ export async function requestJobWorkshopReply(input:JobChatInput,signal:AbortSig
  }catch(error){
   if(!(error instanceof WorkshopChatReplyRejected))throw error;
  }
- signal.throwIfAborted();
+ requireActive(signal);
  onMeta?.({engine:'rules'});
  return jobTurnReply(input,topics);
 }
 
 export async function requestTradeWorkshopReply(input:TradeChat,signal:AbortSignal,onStage?:FlowListener):Promise<{text:string;attachment?:unknown;lookup?:ToolTrace;meta?:ReplyMeta}>{
- signal.throwIfAborted();
+ requireActive(signal);
  const plan=planLookup(input);
  if(plan)return requestLookup(input,plan,signal,onStage);
  const grounded=tradeGroundedReply(input);

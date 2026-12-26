@@ -1,3 +1,4 @@
+import {browserCompat} from "@/lib/browser-compat";
 import type { Metadata } from "next";
 import "./globals.css";
 import "./case-home.css";
@@ -34,7 +35,7 @@ import "./visual-workshop.css";
 
 
 export const metadata: Metadata={title:"识局 · 校园反诈演练",description:"在情境里练习核实，在复盘中理解选择。",icons:{icon:[{url:"/brand/shiju-mark-32.png",sizes:"32x32",type:"image/png"},{url:"/brand/shiju-mark-64.png",sizes:"64x64",type:"image/png"}],apple:"/brand/shiju-mark-180.png"}};
-export default function RootLayout({children}:Readonly<{children:React.ReactNode}>){return <html lang="zh-CN"><body>{children}</body></html>;}
+export default function RootLayout({children}:Readonly<{children:React.ReactNode}>){return <html lang="zh-CN"><head><script dangerouslySetInnerHTML={{__html:browserCompat}}/></head><body>{children}</body></html>;}
 
 
 

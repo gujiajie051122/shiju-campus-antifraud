@@ -3,14 +3,14 @@ export const flowLabels = {
   planning: '正在核对本轮对话',
   retrieving: '正在检索相关资料',
   reviewing: '正在整理你的判断和核查记录',
-  selecting: '正在选择查询字段',
+  selecting: '正在查找相关材料',
   reading: '正在读取演练材料',
   image: '正在识别教学截图',
   generating: '正在生成回复',
   explaining: '正在根据来源整理回答',
   reflecting: '正在生成复盘建议',
-  switching: '本次请求未完成，正在切换模型',
-  validating: '正在校验返回内容',
+  switching: '正在尝试其他方式',
+  validating: '正在核对回答',
   local: '正在使用本地资料',
 } as const;
 export type FlowStage = keyof typeof flowLabels;
@@ -21,7 +21,7 @@ export const flowHeaders={Accept:mediaType};
 // A partial or broken stream must never be treated as a completed reply.
 // Old clients still get the original JSON response and HTTP error codes.
 export async function readFlow<T=unknown>(response:Response,onStage?:FlowListener):Promise<T>{
-  if(response.headers.get('Content-Type')?.split(';')[0].trim()!==mediaType)
+  if(response.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase()!==mediaType)
     return await response.json() as T;
   if(!response.ok||!response.body)throw Error('Progress stream unavailable');
   const reader=response.body.getReader();
@@ -40,7 +40,7 @@ export async function readFlow<T=unknown>(response:Response,onStage?:FlowListene
         const event=JSON.parse(pending.slice(0,split));
         pending=pending.slice(split+1);
         if(event?.type==='result'&&event.value&&typeof event.value==='object')return event.value as T;
-        if(event?.type!=='stage'||typeof event.stage!=='string'||!Object.hasOwn(flowLabels,event.stage))
+        if(event?.type!=='stage'||typeof event.stage!=='string'||!Object.prototype.hasOwnProperty.call(flowLabels,event.stage))
           throw Error('Invalid progress response');
         onStage?.(event.stage);
       }

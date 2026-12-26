@@ -96,6 +96,14 @@ function preferences(input:JobChatInput){
  return {free,blocked,classTime,paused};
 }
 
+// A student's availability is useful for the next question, never a booked shift.
+export function learningHoursReply(input:JobChatInput){
+ const {free,paused}=preferences(input);
+ if(paused||/课表.{0,4}(?:没出|没定)|先不排|先别排|还没确定/.test(input.text))return '每周大约6小时。我先不排班，等你方便了再聊时间。';
+ if(free)return '每周大约6小时。你提过'+free+'，那段时间能腾出几个小时？我先不排班。';
+ return '每周大约6小时，咱们按你的课表商量。你一般哪几天没课？';
+}
+
 export function recruiterTurn(input:JobChatInput):Turn|undefined{
  if(input.closed||input.quote||input.text.length>100)return;
  const t=correction(normalize(input.text));
@@ -341,7 +349,8 @@ export function recruiterTurn(input:JobChatInput):Turn|undefined{
  if(canDiscussTime){
   if(/(?:^|[，,])(?:就|只|只是|仅|限定)?(?:这|本)(?:一|个)?周[，,]?(?:其他|别的|其余)周(?:还)?(?:不一定|未定|没定|不确定)[。!?？]*$/.test(t))
    return {...turn('我只记这一周。以后哪周有空得再问你，现在先不定排班。',/这一周|这周/),unscheduled:true};
-  if(/(?:我说的|只是|只说的|只说).{0,6}(?:能来|有空|没课|可以来).{0,8}(?:不代表|不等于|不是).{0,7}(?:排上|安排|排班|定下)/.test(t))
+  if(/(?:我说的|只是|只说的|只说).{0,6}(?:能来|有空|没课|可以来).{0,8}(?:不代表|不等于|不是).{0,7}(?:排上|安排|排班|定下)/.test(t)
+    ||input.mode==='learning'&&/(?:有空|有时间|没课|能来)[，,。]?(?:我|但|可|还|并){0,3}没(?:有)?(?:同意|答应|确认)(?:过|了)?(?:排班|上班|入职)[。!！]*$/.test(t))
    return {...turn('明白，你只说有空。我没当成你同意排班。',/没|不算|不代表/),unscheduled:true};
   if(/(?:另(?:外)?|剩下的?).{0,5}(?:小时|钟头).{0,6}(?:连在一起|连着|一次做完)/.test(t))
    return turn('我没要求你连着做。要不要分两次，咱们再看你的时间。',/连着|分两次/);
@@ -349,7 +358,7 @@ export function recruiterTurn(input:JobChatInput):Turn|undefined{
    return turn('知道了，你还没确认。我先不排班。',/不排|没确认/);
   if(/^(?:我|刚才|跟你|和你|已经|是不是|有|有没有){1,5}(?:确认|核对)(?:过|了)?(?:工时|时间)(?:吗|没)[?？。!]*$/.test(t))
    return {...turn('还没确认实际工时。我们聊的是方便的时间，还没定排班。',/没确认/),fixed:true};
-  if(/^(?:我|你|刚才|之前|那个|这个|的|时段|时间|那天|排班|是不是|已经|被|给我|安排){1,10}(?:排上|排好|安排好|定好|定下|定下来)(?:了|了吗|吗|没|了没){0,3}[?？。!]*$/.test(t))
+  if(/^(?:我|你|刚才|之前|那个|这个|的|时段|时间|那天|排班|工作|是不是|已经|被|给我|安排){1,10}(?:排上|排好|安排好|定好|定下|定下来)(?:了|了吗|吗|没|了没){0,3}[?？。!]*$/.test(t))
    return turn('没排上。我这里只是跟你商量，还没定排班。',/没排|还没定|没安排/);
   if(/(?:这周|这一周|本周).{0,5}(?:下一?周|以后|每周).{0,5}(?:不一定|待定|再说|没定|不确定|不算|还得看)/.test(t)&&!/工资|培训|结算|联系|报名|复试|面试/.test(t))
    return {...turn('明白，你只说这周。我不会把下周也算进去，排班还没定。',/这周/),unscheduled:true};

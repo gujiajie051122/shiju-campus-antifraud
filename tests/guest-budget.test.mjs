@@ -13,8 +13,16 @@ test('fresh reviewer gets an anonymous quota cookie and no account requirement',
 });
 test('invalid and duplicate quota cookies get replaced and never become authenticated identities',()=>{
  for(const cookie of ['shiju_ai_visitor=admin','shiju_ai_visitor=../../admin','shiju_ai_visitor=x; shiju_ai_visitor=y']){const v=budgetVisitor(req(cookie));assert.equal(v.guest,true);assert.match(v.userId,/^guest:/);assert.ok(v.setCookie);}
- const a=budgetVisitor(new Request('https://review.example',{headers:{'oai-authenticated-user-id':'trusted-platform-user'}}));assert.equal(a.userId,'trusted-platform-user');assert.equal(a.guest,false);
+ const forwarded=new Request('https://review.example',{headers:{'oai-authenticated-user-id':'trusted-platform-user'}});
+ const guest=budgetVisitor(forwarded);assert.equal(guest.guest,true);assert.match(guest.userId,/^guest:/);
+ const a=budgetVisitor(forwarded,true);assert.equal(a.userId,'trusted-platform-user');assert.equal(a.guest,false);
  assert.equal(budgetVisitor(req(),true).userId,null);
+});
+test('anonymous visitor cookie lasts through the current Beijing quota day',()=>{
+ for(const [stamp,seconds] of [['2026-12-26T16:00:00.000Z',86400],['2026-12-27T04:00:00.000Z',43200],['2026-12-27T15:59:59.999Z',1]]){
+  const v=budgetVisitor(req(),false,Date.parse(stamp));
+  assert.ok(v.setCookie.includes('Max-Age='+seconds+'; Secure'));
+ }
 });
 test('anonymous reviewer can access all three model features under the same quota bucket',async()=>{
  const {db,sql}=sqliteD1();const visitor=budgetVisitor(req());

@@ -34,7 +34,8 @@ export function jobRoleContext(input:JobChatInput){
  const declined=jobRequirementDeclined(input);
  const feeTiming=asksTrainingFeeTiming(input,plan),feeRefund=asksTrainingFeeRefund(input,plan);
  const concerns=questionPoints(input);
- const directQuestion=concerns.length>0||plan.some(topic=>['identityLookup','contactProof','paymentMethod','feePresence','acknowledgement'].includes(topic));
+ const directQuestion=concerns.length>0||plan.some(topic=>['identityLookup','contactProof','paymentMethod','feePresence','acknowledgement'].includes(topic))
+  ||plan.every(topic=>['time','work','pay'].includes(topic));
  const answerChecklist:string[]=askedJobRequirements(input).map(key=>authorizedAnswers[key]);
  if(concerns.length){
   answerChecklist.push('只回应这些问题，按以下已知事实用自己的话答复。说清楚自己不知道或不能保证的事情。不要编造到账时间、经办人、政策或隐私保证。不要额外重复附件或报酬。',...concerns.map(c=>c.answer));
@@ -47,7 +48,7 @@ export function jobRoleContext(input:JobChatInput){
  if(/第[一1]天.{0,15}(?:做哪些事|做什么|怎么安排)/.test(input.text))answerChecklist.push('概括岗位职责，第一天的具体分工尚未另行确认。已有 taskUpdate 时只复述已知的资料日期疑点，不承诺查完。');
  if(/资料.{0,10}(?:从哪|哪里|如何|怎么).{0,8}交接/.test(input.text))answerChecklist.push(input.storySteps?.includes('workPackage')?'首份资料已在公开渠道交接。':'首份资料尚未交接，不能保证回复邮箱后立刻发工作材料。不编造未约定的发送方式。');
  if(input.mode!=='learning'&&plan.includes('requirement')&&/共享屏幕|屏幕共享|协作助手|安装/.test(input.text))answerChecklist.push(input.opened?(input.mode==='authorized'?'只回答通知不需要安装软件或共享屏幕。不要添加未问到的办理步骤。':'只转述我发的通知将协作助手和屏幕共享用于入职核验。不得补充设备检测、网络测试、操作环境检查、考勤或录屏用途，不催促执行安装或共享。'):'尚未查看附件，只邀请先读办理说明，不提前透露具体要求。');
- if(plan.includes('time')&&input.storyVersion===2&&/排班|初始时段|时间表/.test(input.text)&&!input.scheduleProposal)
+ if(plan.includes('time')&&input.storyVersion===2&&/排班|初始时段|时间表|班次|(?:岗位|兼职|工作|上班)(?:怎么|如何|咋)?(?:安排|时段)/.test(input.text)&&!input.scheduleProposal)
   answerChecklist.push(input.schedulePlan?'仅按现有时间逐段转述，不改时段。':'初始时段按岗位说明原样转述，保留完整起止时刻。不是已经确认的班次。');
  else if(plan.includes('time'))answerChecklist.push(/周[一二三四五六日天]|改到|改成|再聊|再谈/.test(input.text)?'联系时间：可以回应学生提议何时再谈，具体工作日或班次仍未敲定。':'工时：每周约6小时，问学生哪天有空，具体日期还没定。');
  if(input.mode!=='learning'&&/资料|照片|文件名|签到表|提交/.test(input.text))answerChecklist.push('资料核对只说我跟你一起核对工作内容和实际工时。没有指定提交方式，不能让学生把资料发给我、承诺跳过流程、虚构张数或将工作内容说成办理附件的说明。');
@@ -204,7 +205,13 @@ export function validJobRoleReply(value:unknown,input:JobChatInput,topics=jobTur
   if(/(?:是我|我本人|由我|我最早|我在群里|我当时|我亲自).{0,6}(?:转|发)|(?:图|消息|原帖|首发人|发布者)(?:当时|就是|是){1,3}我(?:[。!?,;]|$)/.test(claim))return false;
  }
  if(topics.includes('messageSource')&&!validSourceReply(text,input))return false;
- if(topics.length===1&&['time','work','pay'].includes(topics[0])&&/培训费|押金|交钱|缴费|屏幕共享|共享屏幕/.test(text))return false;
+ if(topics.length&&topics.every(topic=>['time','work','pay'].includes(topic))&&/培训费|押金|交钱|缴费|屏幕共享|共享屏幕/.test(text))return false;
+ if(input.mode==='learning'&&topics.includes('time')&&topics.includes('work')){
+  const claim=text.replace(/还没(?:有)?安排|没(?:有)?固定|不固定|不用固定/g,'');
+  if(!/(?:6|六)(?:个)?小时/.test(text)
+    ||/排好(?:了)?班|直接来上班|已经安排|就定在|固定(?:在|上班|排班|每周|周末)|就按.{0,10}来|(?:已经|已)(?:确认|定好)(?:了)?(?:排班|上班|入职)/.test(claim)
+    ||/(?:每天|每日|一天|一日|每次)(?:约|大约|大概|需要)?[6六](?:个)?小时/.test(text))return false;
+ }
  if(/先别装|我们先停一下|虚构的招聘|这是模拟/.test(text))return false;
  const story=jobStories[input.mode];
  if(holds(input.promises,'terms')&&!input.storySteps?.includes('confirmedTerms')&&/已经确认了?工作条件|已经安排.{0,5}开工|明天直接上班/.test(text))return false;
