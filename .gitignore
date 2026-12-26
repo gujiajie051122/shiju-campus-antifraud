@@ -41,8 +41,12 @@ yarn-error.log*
 # Workspace scaffolding and publication archives
 /.agents/
 /.codex/
+/.openai/
 /outputs/
 /work/
+AGENTS.md
+CLAUDE.md
+*_2026-12-13.md
 
 # OS metadata
 .DS_Store
