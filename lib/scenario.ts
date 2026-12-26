@@ -1,3 +1,4 @@
+import {practiceId} from './practice-id.ts';
 import {isReflectionRecord,type ReflectionRecord} from "./reflection-types.ts";
 export type Variant="R"|"N";
 export type Mode="learning"|"independent";
@@ -15,7 +16,7 @@ export const observations:Record<Observation,{title:string;text:string}>={
  requirement:{title:"入职要求",text:"需要将联系人提出的入职要求与独立渠道结果对照。"}
 };
 export const guidance=[{title:"针对大学生群体的常见诈骗类型",publisher:"湖南公安",date:"2026-07-16",url:"https://gat.hunan.gov.cn/gat/ztzl2/qfqz/202607/t20260716_34027484.html"},{title:"大学校园电诈套路提示",publisher:"武汉公安",date:"2026-09-11",url:"https://gaj.wuhan.gov.cn/jmzx/jfts/202609/t20260911_2846437.html"}];
-export const uid=()=>crypto.randomUUID();
+export const uid=()=>practiceId();
 export function event(s:Session,kind:string,title:string,text:string,channel?:string):Session{return {...s,events:[...s.events,{id:uid(),at:new Date().toISOString(),branch:s.branch,kind,title,text,channel}]};}
 export function createSession(variant:Variant,mode:Mode):Session{
  const s:Session={version:1,id:uid(),variant,mode,branch:uid(),stage:0,verified:[],requirementShown:false,events:[],archives:[]};

@@ -1,0 +1,1 @@
+ALTER TABLE `ai_requests` ADD `validation_code` text;

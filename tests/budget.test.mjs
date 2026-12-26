@@ -81,6 +81,25 @@ test('short interval and rolling per-minute limit hold after successful completi
  assert.equal((await reserve(db,'a','dialogue','test',p,now+5000)).code,'rapid');
  assert.ok((await reserve(db,'a','dialogue','test',p,now+60001)).id);sql.close();
 });
+test('dialogue returns the remaining reflection cooldown from the actual quota reservation',async()=>{
+ const {ctx,sql}=setup({...policy,minIntervalMs:1800});
+ let current=now;
+ ctx.now=()=>current;
+ ctx.transport=async()=>{current+=600;return model();};
+ const chat=await invoke(ctx);
+ assert.equal(chat.engine,'model');
+ assert.equal(chat.reflectionWaitMs,1200);
+ const rapid=await invoke(ctx);
+ assert.equal(rapid.budgetCode,'rapid');
+ assert.equal(rapid.reflectionWaitMs,undefined);
+ assert.equal((await usageSnapshot(ctx,true)).used,1);
+ current+=chat.reflectionWaitMs;
+ const reflection=await metered(ctx,'reflection',config,(config,transport)=>generateDialogue(prompt,config,undefined,transport));
+ assert.equal(reflection.engine,'model');
+ assert.equal(reflection.reflectionWaitMs,undefined);
+ assert.equal((await usageSnapshot(ctx,true)).used,2);
+ sql.close();
+});
 test('midnight resets daily cap but does not reset active or recent-request guards',async()=>{
  const {db,sql}=setup();const p={...policy,userDaily:1};const start=Date.parse('2026-11-08T15:59:59Z');
  const a=await reserve(db,'a','dialogue','test',p,start);

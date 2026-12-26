@@ -12,6 +12,7 @@ export const aiRequests=sqliteTable("ai_requests",{
  finishedAt:integer("finished_at"),
  outcome:text("outcome").notNull(),
  httpStatus:integer("http_status"),
+ validationCode:text("validation_code"),
  promptTokens:integer("prompt_tokens"),
  completionTokens:integer("completion_tokens"),
  totalTokens:integer("total_tokens"),

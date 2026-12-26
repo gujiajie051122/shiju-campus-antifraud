@@ -1,0 +1,56 @@
+.goal {
+  padding-top: 14px;
+  margin-top: 16px;
+  border-top: 1px solid #dce5df;
+  line-height: 1.8;
+  overflow-wrap: anywhere;
+}
+
+.goal h3 {
+  margin: 0;
+  color: #213c33;
+  font-size: 15px;
+}
+
+.goal p {
+  margin: 6px 0;
+}
+
+.goal details {
+  margin: 4px 0;
+  font-size: 13px;
+  color: #53665e;
+}
+
+.goal summary {
+  width: fit-content;
+  cursor: pointer;
+  padding: 3px 0;
+}
+
+.goal details p {
+  margin: 4px 0 10px;
+  padding-left: 12px;
+  border-left: 2px solid #a6bcaf;
+}
+
+.goal .progress {
+  margin: 0 0 12px;
+  color: #235940;
+  font-weight: 600;
+}
+
+.goal a {
+  display: inline-block;
+  padding: 4px 0;
+  color: #235940;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.goal :focus-visible {
+  outline: 2px solid #42705f;
+  outline-offset: 3px;
+}

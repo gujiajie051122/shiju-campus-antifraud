@@ -2,6 +2,15 @@
  * News material is separate from our original simulation scenarios.
  * Public availability does not establish redistribution permission.
  */
+// Keep the landing page independent of the full course and exercise banks.
+const relatedLessons:Record<string,string>={
+ job:"job-fee", tutor:"jobs", face:"identity", customer:"service-call",
+ rebate:"rewards", ticket:"ticket-channel", invest:"cost", factory:"identity-secret",
+};
+export function caseLesson(id:string){
+ const lesson=Object.hasOwn(relatedLessons,id)?relatedLessons[id]:undefined;
+ return lesson?"/learn?lesson="+lesson:"/learn";
+}
 export type NewsCase={id:string;name:string;line:string;title:string;intro:string;type:string;source:string;date:string;url:string;detail:string;point:string;alt:string;poster:string;video:string;mediaNote:string;posterSource?:{name:string;url:string}};
 export const newsCases:NewsCase[]=[
  {id:"job",name:"高薪招工",line:"大学生应聘物流岗位",title:"高薪招聘背后是收费骗局",intro:"沈阳，一则物流招工信息吸引大学生前往务工。对方却以收取“保险费”为由实施诈骗，警方随后展开调查。",type:"大学生案例",source:"央视网·今日说法",date:"2026.05.20",url:"https://tv.cctv.com/2026/05/20/VIDE2IQwh5XQBfJRm5V1WPA6260520.shtml",detail:"《今日说法》报道，辽宁沈阳一团伙发布薪资丰厚的物流招聘信息，吸引大学生前去务工，再收取所谓“保险费”实施诈骗。截至报道时，6名犯罪嫌疑人因涉嫌诈骗罪被移送检察机关审查起诉。",point:"遇到先交保险费、押金再入职的要求，先暂停付款；自行联系招聘单位核实岗位和收费依据。",alt:"央视今日说法高薪招工的幌子专题的报道画面",poster:"/case-posters/job-report.jpg",video:"https://hls.cntv.lxdns.com/asp/hls/main/0303000a/3/default/3ea6ce6d6e7d4419b852b5beeddfdbb8/main.m3u8?maxbr=2048",mediaNote:"新闻报道画面"},

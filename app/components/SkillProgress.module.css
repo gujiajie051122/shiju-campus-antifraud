@@ -1,0 +1,23 @@
+.panel{margin:0 0 24px;line-height:1.65;color:#263f39;border-block:1px solid #dbe5df}
+.panel header,.panel nav{display:flex;align-items:center;flex-wrap:wrap;gap:6px 18px}
+.panel header{padding:14px 0 8px}
+.panel header h2{font-size:18px;color:#1d4239;margin:0}
+.panel small{font-size:13px;color:#55686a}
+.panel summary{cursor:pointer;min-height:44px;padding:9px 0;overflow-wrap:anywhere}
+.panel summary span{color:#516562;margin-right:1em}
+.panel summary small{display:inline-block;color:#24674e;margin-inline-start:1em}
+.panel summary small[data-gap=true]{color:#855517}
+.panel details+details{border-top:1px solid #e5ebe7}
+.panel details>div{padding:12px 18px;margin:0 0 14px;border-left:3px solid #699487;background:#f5f8f6}
+.panel p{margin:0 0 5px}
+.panel nav{margin-top:5px;gap:3px 20px}
+.panel nav a{display:inline-flex;gap:4px;align-items:center;min-height:36px;color:#1e5946;overflow-wrap:anywhere}
+.panel nav a:first-child{font-weight:600}
+.panel nav a:hover,.panel nav a:focus-visible{text-decoration:underline}
+@media(max-width:600px){
+ .panel details>div{padding:12px}
+ .panel summary span{display:inline-block}
+ .panel summary b{display:block}
+ .panel summary small{margin-inline-start:0}
+ .panel nav a{min-height:42px}
+}

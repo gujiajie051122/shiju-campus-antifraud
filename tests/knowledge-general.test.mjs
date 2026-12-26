@@ -15,7 +15,7 @@ test('the exact screenshot question reaches the model with multiple source topic
 test('in-scope lexical misses can use the reviewed corpus without a second paid retrieval call',async()=>{
  for(const q of ['这个招聘是不是假的','这个兼职靠谱吗'])assert.notEqual(selectKnowledge(q).mode,'none');
  const q='我觉得这个骗子说的话不对';assert.equal(selectKnowledge(q).mode,'semantic');
- let calls=0;const a=await answerKnowledge(q,config,undefined,async(_url,init)=>{calls++;const p=JSON.parse(JSON.parse(init.body).messages[1].content);assert.equal(p.sources.length,45);return Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify({points:[{text:'先不要因对方的自称而信任。对方具体要求你做什么？',sourceIds:['job-identity']}]})}}]});});
+ let calls=0;const a=await answerKnowledge(q,config,undefined,async(_url,init)=>{calls++;const p=JSON.parse(JSON.parse(init.body).messages[1].content);assert.equal(p.sources.length,47);return Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify({points:[{text:'先不要因对方的自称而信任。对方具体要求你做什么？',sourceIds:['job-identity']}]})}}]});});
  assert.equal(a.engine,'model');assert.equal(calls,1);
 });
 test('broad followups retain context while unrelated questions and private-data searches do not reach model',async()=>{

@@ -1,65 +1,254 @@
 "use client";
-import {useEffect,useRef,useState,useSyncExternalStore} from 'react';
-import Link from 'next/link';
-import {ArrowLeft,ArrowRight,FileText,Search,Smile,Paperclip,MoreHorizontal,X,MessageSquare,BookOpen,ChevronRight,ShieldCheck,Folder,HelpCircle,CornerUpLeft} from 'lucide-react';
+import {pendingJobText} from '@/lib/workshop-recovery';
+import {useWorkshopDraft} from './useWorkshopDraft';
+import {recordPoint,forkRun} from '@/lib/story-branches';
+import {WorkshopImage} from './WorkshopImage';
+import {useEffect,useRef,useState,useSyncExternalStore,useCallback} from 'react';
+import {ArrowLeft,ArrowRight,FileText,Search,Smile,MoreHorizontal,X,MessageSquare,BookOpen,ChevronRight,ShieldCheck,Folder,HelpCircle,CornerUpLeft,Mic,MicOff,Volume2,VolumeX} from 'lucide-react';
+import {SceneCards} from './SceneCards';
+import {ConversationJump} from './ConversationJump';
+import {sendOnEnter,useWorkshopViewport} from './useWorkshopViewport';
+import {WorkshopLookup,ReplyDetails} from './WorkshopLookup';
+import {answerLocally,explainLocally} from '@/lib/workshop-offline';
+import {useTurnFlow} from './useTurnFlow';
+import type {ReplyMeta} from '@/lib/provider-labels';
+import {WorkshopThinking} from './StreamingText';
+import {useWorkshopSpeech} from './useWorkshopSpeech';
+import type {ToolTrace} from '@/lib/workshop-catalog';
+import {JobMessageBody} from './JobMessageBody';
+import {legacyMaterialRepair} from '@/lib/job-materials';
 import {JobPosting,JobDocumentReader} from './JobDocuments';
 import {SiteNav} from './SiteNav';
+import {EpisodeControls} from './EpisodeControls';
+import {splitPromiseQuestion} from '@/lib/dialogue-promises';
+import {consultBeforeStory} from '@/lib/workshop-plan';
+import {episodeDiscussion,respondToFreeChat} from '@/lib/practice-episodes';
 import {ScenarioLobby} from './ScenarioLobby';
+import {ScenarioBrief} from './ScenarioBrief';
+import {JobDecisionForm} from './JobDecisionForm';
+import {JobConversationDetails,type JobDetailsView,type JobVerification} from './JobConversationDetails';
 import {JobReview} from './JobReview';
 import {JOB_HISTORY_KEY,readJobHistory,persistJobRun,persistJobReflection} from '@/lib/job-history';
 import type {ReflectionRecord} from '@/lib/reflection-types';
 export {JobRunRecord} from './JobHistory';
+import {hasJobStory,restoreJobApplication,jobStoryResponse,jobTerms,withJobStoryMail,withJobPublicFollowup,withJobConfirmedTerms} from '@/lib/job-story';
+import {advanceJobEvent} from '@/lib/story-events';
+import {JobStoryPanel} from './JobStoryPanel';
 import documents from '@/lib/job-documents.json';
 import type {JobFinding} from '@/lib/job-outcome';
-import {jobChatInput,jobTurnReply} from '@/lib/job-conversation';
-import {JOB_RUN_KEY,makeJobRun,jobStories,jobEvent,finishJob,isJobRun,type JobRun,type JobMode,type JobAction,type JobDecision} from '@/lib/job-workshop';
+import {jobChatInput,jobRequirementDeclined,jobTurnPlan,type JobChatInput} from '@/lib/job-conversation';
+import {requestWorkshopReply,requestJobWorkshopReply,WorkshopChatBusy,WorkshopChatReplyRejected} from '@/lib/workshop-chat-client';
+import {JOB_RUN_KEY,makeJobRun,jobDocumentMode,jobStories,jobEvent,nextJobChallenge,finishJob,isJobRun,type JobRun,type JobMode,type JobAction,type JobBasis,type JobDecision} from '@/lib/job-workshop';
 const subscribe=(fn:()=>void)=>{window.addEventListener('storage',fn);window.addEventListener('shiju-job',fn);window.addEventListener('popstate',fn);return()=>{window.removeEventListener('storage',fn);window.removeEventListener('shiju-job',fn);window.removeEventListener('popstate',fn);};};
 const snapshot=()=>{try{return localStorage.getItem(JOB_RUN_KEY)??'';}catch{return '';}};
-const decisions:Record<JobDecision,string>={pause:'暂缓办理',continue:'继续办理',exit:'结束沟通',report:'标记并报告'};
+type PendingJobReply={ack?:string;runId:string;messageId:string;input:JobChatInput};
 export function JobWorkshop({reviewOnly=false,fallback}:{reviewOnly?:boolean;fallback?:React.ReactNode}){
+ const ready=useSyncExternalStore(subscribe,()=>true,()=>false);
  const raw=useSyncExternalStore(subscribe,snapshot,()=>''),[volatile,setVolatile]=useState<JobRun|null>(null);
  let restored:JobRun|null=null;try{const value=JSON.parse(raw||'null');if(isJobRun(value))restored=value;}catch{}
  const requested=useSyncExternalStore(subscribe,()=>new URLSearchParams(window.location.search).get('run')??'',()=> '');
  const historyRaw=useSyncExternalStore(subscribe,()=>{try{return localStorage.getItem(JOB_HISTORY_KEY)??'';}catch{return '';}},()=> '');
- let selected:JobRun|null=null;try{selected=readJobHistory(historyRaw).find(r=>r.id===requested)??(restored?.id===requested?restored:null);}catch{}
- const run=volatile??(requested?selected:restored);
+ let archive:JobRun[]=[];
+ let selected:JobRun|null=null;try{archive=readJobHistory(historyRaw);selected=archive.find(r=>r.id===requested)??(restored?.id===requested?restored:null);}catch{}
+ const currentRun=volatile??(requested?selected:restored);
+ const run=currentRun?restoreJobApplication(currentRun):null;
 
  const [rationale,setRationale]=useState('');
+ const [basis,setBasis]=useState<JobBasis[]|undefined>();
  const [finding,setFinding]=useState<JobFinding>('uncertain'),[deciding,setDeciding]=useState(false);
- const [requiresSignIn,setRequiresSignIn]=useState(false);
- const [mode,setMode]=useState<JobMode>('learning'),[entered,setEntered]=useState(false),[draft,setDraft]=useState(''),[busy,setBusy]=useState(false),[panel,setPanel]=useState<'materials'|'verify'|'history'|'guide'>('materials'),[document,setDocument]=useState<'posting'|'attachment'|null>(null),[confirm,setConfirm]=useState<JobDecision|null>(null),[hint,setHint]=useState(false),[notice,setNotice]=useState(''),[query,setQuery]=useState(''),[result,setResult]=useState(''),[deskOpen,setDeskOpen]=useState(false),[menu,setMenu]=useState(false),[emoji,setEmoji]=useState(false),[quote,setQuote]=useState<{name:string;text:string}|null>(null),[contactSearch,setContactSearch]=useState('');
- const modalOpen=Boolean(document||confirm||deskOpen||deciding);
+ const [failure,setRetryTurn]=useState<(PendingJobReply&{reason:'busy'|'reply'|'connection'|'stopped'})|null>(null);
+ const requestedMode=useSyncExternalStore(subscribe,()=>{const params=new URLSearchParams(window.location.search);return params.get('scenario')!=='trade'&&params.get('mode')==='independent'?'independent':'learning';},()=> 'learning');
+ const [selectedMode,setMode]=useState<JobMode>(),[entered,setEntered]=useState(false),[waiting,setWaiting]=useState<PendingJobReply|null>(null),[latestStreamId,setLatestStreamId]=useState<string|null>(null),[panel,setPanel]=useState<JobDetailsView>('materials'),[document,setDocument]=useState<'posting'|'attachment'|null>(null),[confirm,setConfirm]=useState<JobDecision|null>(null),[hint,setHint]=useState(false),[notice,setNotice]=useState(''),[deskOpen,setDeskOpen]=useState(false),[menu,setMenu]=useState(false),[emoji,setEmoji]=useState(false),[quote,setQuote]=useState<{name:string;text:string}|null>(null),[contactSearch,setContactSearch]=useState('');
+ const [draft,setDraft]=useWorkshopDraft('job',run);
+ const busy=!!waiting;
+ const flow=useTurnFlow();
+ const speech=useWorkshopSpeech({
+  onTranscript:text=>setDraft(previous=>(previous?`${previous} ${text}`:text).slice(0,1000)),
+  onNotice:setNotice,
+ });
+ const mode=selectedMode??requestedMode;
+ const detailsOpen=deskOpen&&!document;
+ const modalOpen=Boolean(document||deskOpen||deciding);
+ const workshop=useWorkshopViewport();
+ const composer=useRef<HTMLTextAreaElement>(null);
+ const documentTrigger=useRef<string|null>(null);
  const inChat=entered||Boolean(requested&&run);
- const pending=useRef<AbortController|null>(null),end=useRef<HTMLDivElement>(null),dialog=useRef<HTMLDivElement>(null);
+ const pending=useRef<AbortController|null>(null),scrollArea=useRef<HTMLDivElement>(null),dialog=useRef<HTMLDivElement>(null);
  const active=useRef(run);useEffect(()=>{active.current=run;},[run]);
+ const messageCount=run?.logs.filter(item=>item.action==='actor'||item.action==='user').length??0;
  useEffect(()=>()=>pending.current?.abort(),[]);
  useEffect(()=>{const close=(e:KeyboardEvent)=>{if(e.key==='Escape'){setMenu(false);setEmoji(false);}};window.document.addEventListener('keydown',close);return()=>window.document.removeEventListener('keydown',close);},[]);
- useEffect(()=>{const area=end.current?.parentElement;area?.scrollTo({top:area.scrollHeight,behavior:'smooth'});},[run?.logs.length,busy,entered]);
+
  useEffect(()=>{window.scrollTo({top:0,behavior:'instant'});},[run?.id,run?.decision,entered]);
  useEffect(()=>{if(!modalOpen)return;const body=window.document.body,previousOverflow=body.style.overflow;body.style.overflow='hidden';return()=>{body.style.overflow=previousOverflow;};},[modalOpen]);
- useEffect(()=>{if(!modalOpen)return;const previous=window.document.activeElement as HTMLElement|null;dialog.current?.focus();const handler=(e:KeyboardEvent)=>{if(e.key==='Escape'){setDocument(null);setConfirm(null);setDeskOpen(false);setMenu(false);setDeciding(false);setQuote(null);setContactSearch('');}if(e.key==='Tab'){const nodes=dialog.current?.querySelectorAll<HTMLElement>('button:not(:disabled),a[href],input:not(:disabled),textarea:not(:disabled),select:not(:disabled)');if(!nodes?.length)return;const first=nodes[0],last=nodes[nodes.length-1];if(e.shiftKey&&(window.document.activeElement===first||window.document.activeElement===dialog.current)){e.preventDefault();last.focus();}else if(!e.shiftKey&&window.document.activeElement===last){e.preventDefault();first.focus();}}};window.document.addEventListener('keydown',handler);return()=>{window.document.removeEventListener('keydown',handler);previous?.focus();};},[document,deskOpen,deciding,modalOpen]);
- function save(value:JobRun){try{persistJobRun(localStorage,value);}catch{setNotice('浏览器未能保存本轮记录。请先导出已有记录并检查浏览器存储空间。');if(active.current?.id!==value.id)return false;}active.current=value;setVolatile(value);window.dispatchEvent(new Event('shiju-job'));return true;}
+ // Keep the original opener while switching from contact details to a document.
+ useEffect(()=>{
+  if(!modalOpen)return;
+  const previous=window.document.activeElement;
+  return ()=>{if(previous instanceof HTMLElement&&previous.isConnected)previous.focus({preventScroll:true});};
+ },[modalOpen]);
+ const closeModal=useCallback(()=>{
+  if(document){setDocument(null);return;}
+  setDeskOpen(false);setDeciding(false);setMenu(false);
+ },[document,setDocument,setDeskOpen,setDeciding,setMenu]);
+ useEffect(()=>{
+  const node=dialog.current;
+  if(!modalOpen||!node)return;
+  const origin=detailsOpen&&documentTrigger.current?node.querySelector<HTMLElement>(`[data-document="${documentTrigger.current}"]`):null;
+  (origin??node).focus();
+  if(!document)documentTrigger.current=null;
+  const handler=(event:KeyboardEvent)=>{
+   if(event.isComposing||event.keyCode===229)return;
+   if(event.key==='Escape'){
+    event.preventDefault();
+    closeModal();
+   }
+   if(event.key!=='Tab')return;
+   const controls=Array.from(node.querySelectorAll<HTMLElement>('button:not(:disabled),a[href],input:not(:disabled),textarea:not(:disabled),select:not(:disabled),summary,[tabindex="0"]')).filter(element=>element.getClientRects().length);
+   if(!controls.length)return;
+   const first=controls[0],last=controls[controls.length-1],current=window.document.activeElement;
+   if(event.shiftKey&&(current===first||current===node)){event.preventDefault();last.focus();}
+   else if(!event.shiftKey&&current===last){event.preventDefault();first.focus();}
+  };
+  window.document.addEventListener('keydown',handler);
+  return ()=>window.document.removeEventListener('keydown',handler);
+ },[document,detailsOpen,deciding,modalOpen,closeModal]);
+ function save(value:JobRun){value=recordPoint(active.current,value);try{persistJobRun(localStorage,value);}catch{setNotice('浏览器未能保存本轮记录。请先导出已有记录并检查浏览器存储空间。');if(active.current?.id!==value.id)return false;}active.current=value;setVolatile(value);window.dispatchEvent(new Event('shiju-job'));return true;}
  function log(action:JobAction,text:string){const latest=active.current;if(latest)save(jobEvent(latest,action,text));}
- function start(next:JobMode){pending.current?.abort();setBusy(false);if(!save(makeJobRun(next)))return;window.history.replaceState(null,"","/simulation");setEntered(true);setFinding('uncertain');setDeciding(false);setMode(next);setPanel('materials');setRationale('');setRequiresSignIn(false);setQuery('');setHint(false);setDraft('');setResult('');setNotice('');setDocument(null);setConfirm(null);setDeskOpen(false);setMenu(false);setQuote(null);setContactSearch('');setEmoji(false);}
- function back(){pending.current?.abort();setBusy(false);setEntered(false);window.history.replaceState(null,'','/simulation');window.dispatchEvent(new Event('shiju-job'));setDocument(null);setConfirm(null);setDeskOpen(false);setMenu(false);setQuote(null);setContactSearch('');setEmoji(false);}
- function openDoc(kind:'posting'|'attachment'){if(!run)return;log(kind,kind==='posting'?jobStories[run.mode].posting:[documents[run.mode].org,documents[run.mode].title,documents[run.mode].code,...documents[run.mode].sections.flat()].join('\n'));setDeskOpen(false);setDocument(kind);}
- function verify(kind:'directory'|'contact'|'sender'){if(!run||run.decision)return;const story=jobStories[run.mode];if(kind==='directory'&&query.trim().toUpperCase()!==story.code){const text='未找到匹配编号。请核对岗位材料后重试；查不到本身不等于确认虚假。';setResult(text);return;}
- const text=kind==='sender'?'你拨通了联系人给出的号码，对方重复了原来的办理要求。这仍是联系人提供的渠道，未取得独立确认。':story[kind];log(kind,text);setResult(text);}
- async function send(){const current=active.current;if(!current||current.decision||busy||!draft.trim())return;const text=draft.trim().slice(0,1000),input=jobChatInput(current,text,quote??undefined),next=jobEvent(current,'user',text,quote??undefined);save(next);setDraft('');setQuote(null);setEmoji(false);setBusy(true);setNotice('');setRequiresSignIn(false);const ctl=new AbortController();pending.current=ctl;
- try{const response=await fetch('/api/dialogue',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jobWorkshop:true,...input}),signal:AbortSignal.any([ctl.signal,AbortSignal.timeout(22000)])});const data=await response.json() as {reply?:unknown;warning?:unknown;engine?:unknown;budgetCode?:unknown};if(!response.ok||(typeof data.reply!=='string'||!data.reply.trim()||data.reply.length>2000))throw Error();if(ctl.signal.aborted||active.current?.id!==next.id)return;save(jobEvent(active.current!,'actor',data.reply as string));setRequiresSignIn(data.budgetCode==='signin');if(typeof data.warning==='string')setNotice(data.warning.slice(0,300));else if(data.engine==='rules')setNotice('本轮使用预设情境回复，可以继续交流与核实。');}
- catch{if(!ctl.signal.aborted&&active.current?.id===next.id){save(jobEvent(active.current!,'actor',jobTurnReply(input)));setNotice('连接暂不可用，已切换到情境预设回复。');}}finally{if(pending.current===ctl){pending.current=null;setBusy(false);}}
+ function start(next:JobMode,branch?:JobRun){pending.current?.abort();pending.current=null;speech.stopAll();setWaiting(null);setLatestStreamId(null);if(!save(branch??makeJobRun(next)))return false;window.history.replaceState(null,'',branch?'/simulation?run='+encodeURIComponent(branch.id):'/simulation');setEntered(true);setFinding('uncertain');setDeciding(false);setMode(next);setPanel('materials');setRationale('');setBasis(undefined);setRetryTurn(null);setHint(false);setDraft('');setNotice('');setDocument(null);setConfirm(null);setDeskOpen(false);setMenu(false);setQuote(null);setContactSearch('');setEmoji(false);return true;}
+ function back(){pending.current?.abort();pending.current=null;speech.stopAll();setWaiting(null);setLatestStreamId(null);setEntered(false);window.history.replaceState(null,'','/simulation');window.dispatchEvent(new Event('shiju-job'));setDocument(null);setConfirm(null);setDeskOpen(false);setMenu(false);setQuote(null);setContactSearch('');setEmoji(false);}
+ function openDoc(kind:'posting'|'attachment'){
+  if(!run)return;
+  const docKey=hasJobStory(run)?('story-'+jobDocumentMode(run.mode)) as keyof typeof documents:jobDocumentMode(run.mode);
+  const doc=documents[docKey];
+  log(kind,kind==='posting'?(hasJobStory(run)?jobTerms.work+' '+jobTerms.pay+' '+jobTerms.settlement+' '+jobTerms.schedule:jobStories[run.mode].posting):[doc.org,doc.title,doc.code,...doc.sections.flat()].join('\n'));
+  documentTrigger.current=deskOpen?kind:null;
+  setEmoji(false);setDocument(kind);
  }
- if(requested&&!run)return <div className="job-module"><SiteNav active={reviewOnly?'/review':'/simulation'}/><main className="job-report"><p>这轮记录在当前浏览器中不可用。</p><Link href="/records">返回学习记录</Link></main></div>;
+ function verify(kind:JobVerification,code?:string){
+  const current=active.current;
+  if(!current||current.decision)return false;
+  const story=jobStories[current.mode];
+  if(kind==='directory'&&code?.trim().toUpperCase()!==story.code)return false;
+  const text=kind==='sender'?'你拨通了联系人给出的号码，对方重复了原来的办理要求。这仍是联系人提供的渠道，未取得独立确认。':story[kind];
+  return save(jobEvent(current,kind,text));
+ }
+ function submitDecision(){
+  const current=active.current;
+  if(!confirm||pending.current||!current||current.decision||(current.mode!=='learning'&&basis===undefined))return;
+  speech.stopAll();
+  const completed=finishJob(current,confirm,rationale,finding,current.mode==='learning'?undefined:basis);
+  if(!completed.decision)return;
+  setWaiting(null);
+  if(!save(completed))return;
+  setRetryTurn(null);
+  setConfirm(null);
+  setDeciding(false);
+ }
+ function pendingRun(turn:PendingJobReply){
+  const current=active.current;
+  return current?.id===turn.runId&&!current.decision&&current.logs.findLast(log=>log.action==='actor'||log.action==='user')?.id===turn.messageId?current:null;
+ }
+ function stopWaiting(){
+  if(!waiting||!pending.current||!pendingRun(waiting))return;
+  const interrupted=pending.current;
+  pending.current=null;
+  interrupted.abort();
+  setWaiting(null);
+  setRetryTurn({...waiting,reason:'stopped'});
+ }
+ async function getReply(turn:PendingJobReply,offline=false){
+  if(pending.current||!pendingRun(turn))return;
+  const controller=new AbortController();
+  const turnFlow=flow.begin(controller.signal);
+  pending.current=controller;setRetryTurn(null);setWaiting(turn);
+  try{
+   const discussion=turn.input.quote?undefined:episodeDiscussion(active.current!,turn.input.text);
+   const storyReply=discussion||consultBeforeStory(turn.input)?undefined:jobStoryResponse(active.current!,turn.input.text);
+   const remaining=storyReply?.remaining?.join('，');
+   let lookup:ToolTrace|undefined;
+   let meta:ReplyMeta|undefined;
+   const recordMeta=(value:ReplyMeta)=>{meta=value;};
+   const remember=(trace:ToolTrace)=>{lookup=trace;};
+   const respond=async(input:JobChatInput)=>{
+    if(!offline)return requestJobWorkshopReply(input,controller.signal,remember,recordMeta,turnFlow.report);
+    const result=answerLocally(input);
+    if(result.lookup)remember(result.lookup);
+    recordMeta(result.meta);
+    return result.text;
+   };
+   const generated=remaining?await respond({...turn.input,text:remaining}):undefined;
+   const explanation=discussion?offline?explainLocally(discussion):await requestWorkshopReply(discussion,controller.signal,135,false,22000,turnFlow.report):undefined;
+   if(explanation)recordMeta(explanation.meta);
+   const reply=explanation?explanation.text:storyReply?[storyReply.reply,generated].filter(Boolean).join('\n\n'):await respond(turn.input);
+   const latest=pendingRun(turn);
+   if(!controller.signal.aborted&&latest){
+    const replyText=[turn.ack,reply].filter(Boolean).join('\n');
+    const updated={...jobEvent(latest,'actor',replyText),...storyReply?.schedulePatch};
+    const replyId=updated.logs[updated.logs.length-1].id;
+    if(lookup)updated.logs[updated.logs.length-1]={...updated.logs[updated.logs.length-1],lookup};
+    if(storyReply?.steps?.length||storyReply?.removeSteps?.length)updated.storySteps=[...new Set([...(latest.storySteps??[]).filter(step=>!storyReply.removeSteps?.includes(step)),...(storyReply.steps??[])])];
+    turnFlow.finish(replyId,meta);
+    setLatestStreamId(replyId);
+    save(updated);
+    speech.speak(replyText);
+   }
+  }catch(error){
+   if(!controller.signal.aborted&&pendingRun(turn))setRetryTurn({...turn,reason:error instanceof WorkshopChatBusy?'busy':error instanceof WorkshopChatReplyRejected?'reply':'connection'});
+  }finally{
+   if(pending.current===controller){pending.current=null;setWaiting(null);}
+  }
+ }
+ function send(message?:string){
+  const current=active.current,text=(message??draft).trim().slice(0,1000);
+  if(!current||current.decision||pending.current||!text)return;
+  const local=respondToFreeChat(current,text,quote??undefined);
+  if(local){if(save(local)){setQuote(null);setDraft('');setEmoji(false);setRetryTurn(null);setNotice('');}return;}
+  const split=quote?undefined:splitPromiseQuestion(current,text);
+  const context=split?{...current,promises:split.promises}:current;
+  const input=jobChatInput(context,split?.question??text,quote??undefined),next=jobEvent(context,'user',text,quote??undefined);
+  setNotice('');
+  if(!save(next))return;
+  setDraft('');setQuote(null);setEmoji(false);
+  void getReply({ack:split?.ack,runId:next.id,messageId:next.logs.at(-1)!.id,input});
+ }
+ if(requested&&!run)return <div className="job-module"><SiteNav active={reviewOnly?'/review':'/simulation'}/><main className="job-report"><p>这轮记录在当前浏览器中不可用。</p><a href="/records">返回学习记录</a></main></div>;
  if(reviewOnly&&!inChat&&!run?.decision)return <>{fallback}</>;
- if((reviewOnly||inChat)&&run?.decision)return <JobReview run={run} onStart={start} onSaveReflection={(record:ReflectionRecord)=>{try{const updated=persistJobReflection(localStorage,run.id,record);active.current=updated;setVolatile(updated);window.dispatchEvent(new Event('shiju-job'));return true;}catch{return false;}}}/>;
- if(!inChat||!run)return <div className="job-module"><SiteNav active="/simulation"/><main className="job-lobby">{notice&&<p role="status">{notice}</p>}<ScenarioLobby mode={mode} onMode={setMode} ready hasSession={false} completed={false} onStart={()=>start(mode)}/>{run&&!run.decision&&<button className="job-resume" onClick={()=>{setEntered(true);setMode(run.mode);}}>继续上次的{run.mode==='learning'?'引导演练':'独立挑战'}<ArrowRight size={16}/></button>}</main></div>;
- const story=jobStories[run.mode],avatar='/design/chat-recruiter.webp',seen=(action:JobAction)=>run.logs.some(l=>l.action===action);
- return <div className="job-module job-conversation"><SiteNav active="/simulation"/><main className="job-stage"><div className="job-context"><button onClick={back} className="job-back"><ArrowLeft size={15}/>情境选择</button><span>{story.title}</span><div><span>{run.mode==='learning'?'引导演练':'独立挑战'}</span><span className="job-simulation-label">模拟会话</span></div></div>
- <div className="job-workspace"><aside className="job-contact-list"><label className="job-contact-search"><Search size={16}/><input aria-label="搜索联系人" value={contactSearch} onChange={e=>setContactSearch(e.target.value)} placeholder="搜索联系人"/></label>{story.name.includes(contactSearch.trim())?<button className="job-contact-selected" onClick={()=>{setPanel('materials');setDeskOpen(true);}}><img className="job-avatar" src={avatar} alt="虚构招聘联系人头像"/><div><strong>{story.name}</strong><p>{run.logs.filter(l=>l.action==='actor'||l.action==='user').at(-1)?.text}</p></div><time>{new Date(run.logs.at(-1)!.at).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'})}</time></button>:<p className="job-no-contact">没有找到联系人</p>}<div className="job-sidebar-bottom"><MessageSquare size={17}/><span>人物、头像与材料均为演练设定</span></div></aside>
- <section className="job-chat" aria-label="与招聘联系人的聊天"><header><button className="job-chat-person" onClick={()=>{setPanel('materials');setDeskOpen(true);}}><strong>{story.name}</strong><span>{story.entry.split(' · ')[0]} · 新联系人</span></button><div className="job-chat-actions"><button className="job-evidence-entry" aria-label="核实信息" onClick={()=>{setPanel('verify');setDeskOpen(true);setMenu(false);}}><ShieldCheck size={17}/><span>核实信息</span>{(seen('directory')||seen('contact'))&&<i aria-label="已取得核实材料"/>}</button><button className="job-decision-entry" disabled={busy} onClick={()=>{setConfirm(null);setDeciding(true);setMenu(false);}}>作出决定<ArrowRight size={15}/></button>{run.mode==='learning'&&<button aria-label="学习提示" aria-expanded={hint} onClick={()=>{setHint(!hint);if(!hint)log('hint','查看了独立渠道核实的学习提示。');}}><HelpCircle size={20}/></button>}<button aria-label="会话菜单" aria-expanded={menu} onClick={()=>setMenu(!menu)}><MoreHorizontal size={24}/></button></div>{menu&&<><button className="job-menu-dismiss" aria-label="关闭会话菜单" onClick={()=>setMenu(false)}/><div className="job-menu"><button onClick={()=>{setPanel('materials');setDeskOpen(true);setMenu(false);}}><FileText size={16}/>联系人资料<ChevronRight size={14}/></button><button onClick={()=>{setPanel('verify');setDeskOpen(true);setMenu(false);}}><Folder size={16}/>已保存的核实材料<ChevronRight size={14}/></button><button onClick={()=>{setPanel('history');setDeskOpen(true);setMenu(false);}}><MessageSquare size={16}/>查看聊天记录<ChevronRight size={14}/></button><button onClick={()=>{setPanel('guide');setDeskOpen(true);setMenu(false);}}><HelpCircle size={16}/>演练说明<ChevronRight size={14}/></button></div></>}</header><div className="job-task-strip"><span>本轮任务</span><p>判断这份招聘是否值得继续，并留下你的依据。</p>{run.mode==='learning'&&<button onClick={()=>{setPanel('verify');setDeskOpen(true);}}>找独立信息 <ChevronRight size={13}/></button>}</div>{hint&&run.mode==='learning'&&<div className="job-hint" role="status"><BookOpen size={18}/><p>{story.hint}</p><button aria-label="收起学习提示" onClick={()=>setHint(false)}><X size={16}/></button></div>}<div className="job-chat-history"><div className="job-chat-scroll" role="log" aria-live="polite"><p className="job-chat-date"><time>{new Date(run.logs[0].at).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})}</time></p>{run.logs.filter(l=>l.action==='actor'||l.action==='user').map((l,i)=><div className={'job-message-group '+(l.action==='user'?'job-own-group':'')} key={l.id}><div className={'job-message '+(l.action==='user'?'job-mine':'')}><button className="job-avatar-button" aria-label={l.action==='user'?'我的大学生头像':'查看联系人资料'} disabled={l.action==='user'} onClick={()=>{setPanel('materials');setDeskOpen(true);}}><img className="job-avatar" src={l.action==='user'?'/design/chat-student.webp':avatar} alt=""/></button><div className="job-message-content"><div className="job-bubble">{l.text}</div>{l.quote&&<div className="job-quote">{l.quote.name}：{l.quote.text}</div>}</div><button className="job-quote-action" aria-label={'引用消息：'+l.text.slice(0,20)} onClick={()=>{setQuote({name:l.action==='user'?'我':story.name,text:l.text.slice(0,160)});window.document.querySelector<HTMLTextAreaElement>('.job-composer textarea')?.focus();}}><CornerUpLeft size={15}/></button></div>{i===0&&<><div className="job-message"><img className="job-avatar" src={avatar} alt=""/><button className="job-posting-card" onClick={()=>openDoc('posting')}><span className="job-card-org">{story.org}</span><strong>{story.role}</strong><span>每周约 6 小时 · {story.code}</span><footer>招聘信息<ChevronRight size={13}/></footer></button></div><div className="job-message"><img className="job-avatar" src={avatar} alt=""/><button className="job-file-message" onClick={()=>openDoc('attachment')}><span><strong>{story.attachment}</strong><small>PDF 文件 · {seen('attachment')?'已查看':'查看文件'}</small></span><span className="job-pdf-icon"><FileText size={25}/><b>PDF</b></span></button></div></>}</div>)}{busy&&<p className="job-typing">对方正在输入<span>···</span></p>}<div ref={end}/></div><span className="job-wallpaper-brand" aria-hidden="true">识局</span></div><form className="job-composer" onSubmit={e=>{e.preventDefault();void send();}}><div className="job-composer-tools"><span><button type="button" aria-label="选择表情" aria-expanded={emoji} onClick={()=>setEmoji(!emoji)}><Smile size={21}/></button><button type="button" onClick={()=>openDoc('attachment')} aria-label="查看聊天文件"><Folder size={21}/></button></span><small>所有操作仅记录演练选择</small></div>{emoji&&<div className="job-emoji">{['🙂','👍','🤔','👌','🙏'].map(item=><button type="button" key={item} onClick={()=>{setDraft(draft+item);setEmoji(false);}}>{item}</button>)}</div>}<div className="job-input-row">{quote&&<div className="job-composer-quote"><span>引用 {quote.name}：{quote.text}</span><button type="button" aria-label="取消引用" onClick={()=>setQuote(null)}><X size={14}/></button></div>}<textarea value={draft} onChange={e=>setDraft(e.target.value)} aria-label="发送聊天消息" placeholder="输入消息" maxLength={1000} disabled={busy} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();void send();}}}/><div className="job-send-row"><small>Enter 发送 · Shift + Enter 换行</small><button disabled={busy||!draft.trim()} type="submit">发送</button></div></div></form></section>
+ if((reviewOnly||inChat)&&run?.decision)return <JobReview history={archive} run={run} original={archive.find(r=>r.id===run.branch?.parent)} replay={index=>start(run.mode,forkRun(run,index))} onStart={start} onSaveReflection={(record:ReflectionRecord)=>{try{const updated=persistJobReflection(localStorage,run.id,record);active.current=updated;setVolatile(updated);window.dispatchEvent(new Event('shiju-job'));return true;}catch{return false;}}}/>;
+ if(!inChat||!run)return <div className="job-module job-lobby-page"><SiteNav active="/simulation"/><main className="job-lobby">{notice&&<p role="status">{notice}</p>}<ScenarioLobby alternateChallenge mode={mode==='learning'?'learning':'independent'} onMode={setMode} ready={ready} hasSession={false} completed={false} onStart={()=>start(mode==='learning'?'learning':nextJobChallenge(archive))} resume={run&&!run.decision&&<button className="job-resume" onClick={()=>{setEntered(true);setMode(run.mode);}}>继续上次的{run.mode==='learning'?'引导演练':'独立挑战'}<ArrowRight size={16}/></button>}/></main></div>;
+ const repair=run.mode==='learning'?legacyMaterialRepair(run.logs):undefined;
+ const story=jobStories[run.mode],avatar='/previews/chat-recruiter-96.webp',seen=(action:JobAction)=>run.logs.some(l=>l.action===action);
+ const guided=run.mode==='learning';
+ const lastQuestion=run.logs.findLast(log=>log.action==='user');
+ const latestInput=guided&&lastQuestion&&seen('attachment')?jobChatInput(run,lastQuestion.text,lastQuestion.quote):null;
+ const replied=run.logs.findLast(log=>log.action==='user'||log.action==='actor')?.action==='actor';
+ const missing=!busy&&!replied&&!failure?pendingJobText(run):undefined;
+ const retryTurn=busy?null:failure??(missing?{...missing,reason:'restored' as const}:null);
+ const showDecisionHint=replied&&!retryTurn&&!busy&&latestInput&&!jobRequirementDeclined(latestInput)&&jobTurnPlan(latestInput).includes('paymentMethod');
+ let guidedAction;
+ if(guided){
+  if(!seen('posting'))guidedAction={label:'先看岗位说明',onClick:()=>openDoc('posting')};
+  else if(!seen('attachment'))guidedAction={label:'查看办理附件',onClick:()=>openDoc('attachment')};
+  else if(!seen('directory')||!seen('contact'))guidedAction={label:'查证岗位和联系人',onClick:()=>{setPanel('verify');setDeskOpen(true);}};
+  else if(!busy)guidedAction={label:'提交判断',onClick:()=>{setDeciding(true);}};
+ }
+ const brief=<ScenarioBrief compact={busy||!!retryTurn} action={guidedAction}>
+  <p>{guided?'你是正在找兼职的学生。同学群里有人转来一份招聘，你要决定是否继续应聘。':'你已收到兼职面试通过的通知，对方发来一份入职附件。请决定是否按附件办理，并说明依据。'}</p>
+  <p>{guided?'可以先问工作和结算，再对照办理附件与核实信息。想好后，点「作出决定」提交判断。':'准备好后，点「作出决定」提交。'}</p>
+ </ScenarioBrief>;
+ return <div ref={workshop} className="job-module job-conversation"><SiteNav active="/simulation"/><main className="job-stage"><div className="job-context"><button onClick={back} className="job-back"><ArrowLeft size={15}/>情境选择</button><span>{story.title}</span><div><span>{run.mode==='learning'?'引导演练':'独立挑战'}</span><span className="job-simulation-label">模拟会话</span></div></div>
+ <div className="job-workspace"><aside className="job-contact-list"><label className="job-contact-search"><Search size={16}/><input aria-label="搜索联系人" value={contactSearch} onChange={e=>setContactSearch(e.target.value)} placeholder="搜索联系人"/></label>{story.name.includes(contactSearch.trim())?<button className="job-contact-selected" onClick={()=>{setPanel('materials');setDeskOpen(true);}}><WorkshopImage className="job-avatar" width={40} height={40} src={avatar} alt="虚构招聘联系人头像"/><div><strong>{story.name}</strong><p>{run.logs.filter(l=>l.action==='actor'||l.action==='user').at(-1)?.text}</p></div><time>{new Date(run.logs.at(-1)!.at).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'})}</time></button>:<p className="job-no-contact">没有找到联系人</p>}<div className="job-sidebar-bottom"><MessageSquare size={17}/><span>人物、头像与材料均为演练设定</span></div></aside>
+ <section className="job-chat" aria-label="与招聘联系人的聊天"><header><button className="job-chat-person" onClick={()=>{setPanel('materials');setDeskOpen(true);}}><strong>{story.name}</strong><span>{story.entry.split(' · ')[0]} · 新联系人</span></button><div className="job-chat-actions"><button className="job-evidence-entry" title="核实信息" aria-label="核实信息" onClick={()=>{setPanel('verify');setDeskOpen(true);setMenu(false);}}><ShieldCheck size={17}/><span>核实信息</span>{(seen('directory')||seen('contact'))&&<i aria-label="已取得核实材料"/>}</button><button className="job-decision-entry" aria-haspopup="dialog" disabled={busy} onClick={()=>{setDeciding(true);setMenu(false);}}>作出决定<ArrowRight size={15}/></button>{run.mode==='learning'&&<button title="学习提示" aria-label="学习提示" aria-expanded={hint} onClick={()=>{setHint(!hint);if(!hint)log('hint','查看了独立渠道核实的学习提示。');}}><HelpCircle size={20}/></button>}<button title="会话菜单" aria-label="会话菜单" aria-expanded={menu} onClick={()=>setMenu(!menu)}><MoreHorizontal size={24}/></button></div>{menu&&<><button className="job-menu-dismiss" aria-label="关闭会话菜单" onClick={()=>setMenu(false)}/><div className="job-menu"><button onClick={()=>{setPanel('materials');setDeskOpen(true);setMenu(false);}}><FileText size={16}/>联系人资料<ChevronRight size={14}/></button><button onClick={()=>{setPanel('verify');setDeskOpen(true);setMenu(false);}}><Folder size={16}/>已保存的核实材料<ChevronRight size={14}/></button><button onClick={()=>{setPanel('history');setDeskOpen(true);setMenu(false);}}><MessageSquare size={16}/>查看聊天记录<ChevronRight size={14}/></button><button onClick={()=>{setPanel('guide');setDeskOpen(true);setMenu(false);}}><HelpCircle size={16}/>演练说明<ChevronRight size={14}/></button></div></>}</header>{brief}{hint&&run.mode==='learning'&&<div className="job-hint" role="status"><BookOpen size={18}/><p>{story.hint}</p><button aria-label="收起学习提示" onClick={()=>setHint(false)}><X size={16}/></button></div>}<JobStoryPanel onAdvance={event=>{const current=active.current;if(current&&!pending.current)save(advanceJobEvent(current,event));}} onConfirmTerms={()=>{const current=active.current;if(current&&!pending.current)save(withJobConfirmedTerms(current));}} run={run} busy={busy||!!draft.trim()||!!quote} onSend={text=>void send(text)} onReadMail={()=>{const current=active.current;if(current&&!pending.current)save(withJobStoryMail(current));}} onPublicFollowup={()=>{const current=active.current;if(current&&!pending.current)save(withJobPublicFollowup(current));}}/><div className="job-chat-history"><div ref={scrollArea} tabIndex={0} aria-label="招聘消息记录" className="job-chat-scroll" role="log" aria-live="polite"><p className="job-chat-date"><time>{new Date(run.logs[0].at).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})}</time></p>{run.logs.filter(l=>l.action==='actor'||l.action==='user').map((l,i)=><div className={'job-message-group '+(l.action==='user'?'job-own-group':'')} key={l.id}><div className={'job-message '+(l.action==='user'?'job-mine':'')}><button className="job-avatar-button" aria-label={l.action==='user'?'我的大学生头像':'查看联系人资料'} disabled={l.action==='user'} onClick={()=>{setPanel('materials');setDeskOpen(true);}}><WorkshopImage className="job-avatar" width={40} height={40} src={l.action==='user'?'/previews/chat-student-96.webp':avatar} alt=""/></button><div className="job-message-content"><div className="job-bubble"><JobMessageBody text={l.text} actor={l.action==='actor'} repair={l.id===repair?.id?repair?.note:undefined} stream={l.id===latestStreamId}/>{l.action==='actor'&&<SceneCards run={run} message={l} onDocument={openDoc}/>}{l.lookup?<WorkshopLookup trace={l.lookup} result={l.text} receipt={flow.receipts[l.id]} onDocument={run.decision?undefined:openDoc}/>:<ReplyDetails receipt={flow.receipts[l.id]}/>}</div>{l.quote&&<div className="job-quote">{l.quote.name}：{l.quote.text}</div>}</div><button title="引用消息" className="job-quote-action" aria-label={'引用消息：'+l.text.slice(0,20)} onClick={()=>{setQuote({name:l.action==='user'?'我':story.name,text:l.text.slice(0,160)});composer.current?.focus();}}><CornerUpLeft size={15}/></button></div>{i===0&&<><div className="job-message"><WorkshopImage className="job-avatar" width={40} height={40} src={avatar} alt=""/><button className="job-posting-card" onClick={()=>openDoc('posting')}><span className="job-card-org">{story.org}</span><strong>{story.role}</strong><span>每周约 6 小时 · {story.code}</span><footer>招聘信息<ChevronRight size={13}/></footer></button></div><div className="job-message"><WorkshopImage className="job-avatar" width={40} height={40} src={avatar} alt=""/><button className="job-file-message" onClick={()=>openDoc('attachment')}><span><strong>{story.attachment}</strong><small>PDF 文件 · {seen('attachment')?'已查看':'查看文件'}</small></span><span className="job-pdf-icon"><FileText size={25}/><b>PDF</b></span></button></div></>}</div>)}{!retryTurn&&<EpisodeControls run={run} disabled={busy||!!draft.trim()||!!quote} commit={next=>save(next)}/>}{busy&&<p className="job-typing"><WorkshopThinking stage={flow.stage}/><button className="workshop-stop" type="button" onClick={stopWaiting}>停止等待</button></p>}</div><ConversationJump key={run.id} area={scrollArea} turns={messageCount} busy={busy} own={run.logs.at(-1)?.action==='user'}/><span className="job-wallpaper-brand" aria-hidden="true">识局</span></div>{retryTurn&&<p className="job-notice workshop-chat-retry" role="status">{retryTurn.reason==='stopped'?'已停止等待。':retryTurn.reason==='restored'?'上一条待回复':retryTurn.reason==='busy'?'会话暂忙。':retryTurn.reason==='reply'?'这条消息暂未收到回复。':'会话连接中断。'}<button type="button" onClick={()=>void getReply(retryTurn)}>{retryTurn.reason==='restored'||retryTurn.reason==='stopped'?'继续获取回复':retryTurn.reason==='connection'?'重新连接':'再试一次'}</button><button type="button" onClick={()=>void getReply(retryTurn,true)}>用本地回复</button></p>}
+{showDecisionHint&&<p className="job-notice workshop-chat-retry" role="status">你可以继续核实，或点上方「作出决定」提交判断。</p>}
+ <form className="job-composer" onSubmit={e=>{e.preventDefault();void send();}}><div className="job-composer-tools"><span><button type="button" title="选择表情" aria-label="选择表情" aria-expanded={emoji} onClick={()=>setEmoji(!emoji)}><Smile size={21}/></button><button type="button" onClick={()=>openDoc('attachment')} title="查看聊天文件" aria-label="查看聊天文件"><Folder size={21}/></button><button type="button" className={speech.listening?'workshop-speech-active':undefined} title={speech.listening?'停止语音输入':'语音输入'} aria-label={speech.listening?'停止语音输入':'语音输入'} aria-pressed={speech.listening} disabled={busy} onClick={speech.toggleMic}>{speech.listening?<MicOff size={20}/>:<Mic size={20}/>}</button><button type="button" className={speech.audioOn?'workshop-speech-active':undefined} title={speech.audioOn?'关闭语音朗读':'开启语音朗读'} aria-label={speech.audioOn?'关闭语音朗读':'开启语音朗读'} aria-pressed={speech.audioOn} onClick={speech.toggleAudio}>{speech.audioOn?<Volume2 size={20}/>:<VolumeX size={20}/>}</button></span><small role={speech.listening?'status':undefined}>{speech.listening?'正在聆听语音，识别后自动填入输入框…' :'Enter 发送 · Shift + Enter 换行'}</small></div>{emoji&&<div className="job-emoji">{['🙂','👍','🤔','👌','🙏'].map(item=><button type="button" key={item} onClick={()=>{if(draft.length+item.length<=1000)setDraft(draft+item);setEmoji(false);composer.current?.focus();}}>{item}</button>)}</div>}<div className="job-input-row">{quote&&<div className="job-composer-quote"><span>引用 {quote.name}：{quote.text}</span><button type="button" aria-label="取消引用" onClick={()=>setQuote(null)}><X size={14}/></button></div>}<textarea ref={composer} value={draft} rows={1} enterKeyHint="send" onChange={e=>setDraft(e.target.value)} aria-label="发送聊天消息" placeholder={busy?'等待回复时可先写下一条':'输入消息'} maxLength={1000} onKeyDown={sendOnEnter}/><div className="job-send-row">{draft.length>=900&&<small role="status">{draft.length} / 1000</small>}<button disabled={busy||!draft.trim()} type="submit">发送</button></div></div></form></section>
 </div>
- <div className="job-session-foot"><span>识局 · 情境演练</span><span>核实依据 → 提交判断 → 查看本轮结果</span></div>{notice&&<p className="job-notice" role="status">{notice}{requiresSignIn&&<a href="/signin-with-chatgpt?return_to=/simulation">登录并启用智能回复</a>}<button onClick={()=>setNotice('')} aria-label="关闭消息"><X size={14}/></button></p>}</main>
- {(document||confirm||deskOpen||deciding)&&<div className="job-modal-backdrop" onClick={()=>{setDocument(null);setConfirm(null);setDeskOpen(false);setMenu(false);setDeciding(false);}}><div ref={dialog} tabIndex={-1} role="dialog" aria-modal="true" aria-label={deskOpen?'会话资料与核实':deciding?'作出本轮决定':confirm?'确认本轮决定':'查看情境材料'} className={'job-modal '+(deskOpen?'job-drawer':document==='attachment'?'job-pdf-modal':document==='posting'?'job-posting-modal':'job-decision-modal')} onClick={e=>e.stopPropagation()}><button className="job-modal-close" aria-label="关闭弹窗" onClick={()=>{setDocument(null);setConfirm(null);setDeskOpen(false);setMenu(false);setDeciding(false);}}><X size={21}/></button>{deciding?<><span className="job-document-eyebrow">提交本轮判断</span><h2>你准备如何处理？</h2><p>选择行动后，补充你的判断依据。</p><div className="job-decision-options">{(Object.keys(decisions) as JobDecision[]).map(d=><button key={d} aria-pressed={confirm===d} onClick={()=>setConfirm(d)}><i aria-hidden="true"/><strong>{decisions[d]}</strong><span>{{pause:'暂停当前流程，保留待核实事项；提交后结束本轮',continue:'按对方当前要求继续操作；提交后结束本轮',exit:'拒绝本次邀请，停止联系',report:'停止办理，在演练中记录并报告疑点'}[d]}</span><ChevronRight size={17}/></button>)}</div><label className="job-decision-reason">你的判断依据<span>选填，记录当时的想法，最多300字</span><textarea value={rationale} onChange={e=>setRationale(e.target.value)} maxLength={300} placeholder="说明哪些信息影响了你的决定，还有什么尚未确认。"/></label><label className="job-finding-select">你目前发现了什么？<select value={finding} onChange={e=>setFinding(e.target.value as JobFinding)}><option value="uncertain">尚不能确认，或还没有充分依据</option>{seen('contact')&&<option value="identity">联系人未获招聘授权</option>}{seen('directory')&&seen('attachment')&&<option value="process">附件要求与独立目录不一致</option>}{seen('contact')&&seen('directory')&&seen('attachment')&&<option value="both">联系人授权与办理要求均有问题</option>}</select><small>判断需有本轮取得的材料支持，选择本身不能替代核实。</small></label><p className="job-modal-note">操作只在演练中记录，不会付款、安装软件或对外报告。</p><div className="job-modal-actions"><button onClick={()=>{setDeciding(false);setConfirm(null);}}>返回聊天</button><button className="job-solid-button" disabled={!confirm} onClick={()=>{if(!confirm)return;pending.current?.abort();setBusy(false);save(finishJob(active.current!,confirm,rationale,finding));setConfirm(null);setDeciding(false);}}>确认并查看结果<ArrowRight size={16}/></button></div></>:deskOpen? <div className="job-desk"><div className="job-desk-tabs"><button aria-pressed={panel==='materials'} onClick={()=>setPanel('materials')}>资料<FileText size={15}/></button><button aria-pressed={panel==='verify'} onClick={()=>setPanel('verify')}>核实信息<Search size={15}/></button></div>{panel==='materials'?<div className="job-desk-body"><span className="job-desk-kicker">联系人提供</span><h2>{story.role}</h2><p className="job-org">{story.org}</p><dl><div><dt>岗位编号</dt><dd>{story.code}</dd></div><div><dt>每周工时</dt><dd>约6小时</dd></div><div><dt>报酬结算</dt><dd>待书面约定</dd></div></dl><button className="job-document-row" onClick={()=>openDoc('posting')}><FileText size={19}/><span>岗位说明<small>{seen('posting')?'已查看':'查看工作与结算安排'}</small></span><ChevronRight size={16}/></button><button className="job-document-row" onClick={()=>openDoc('attachment')}><Paperclip size={19}/><span>入职附件<small>{seen('attachment')?'已查看':story.attachment}</small></span><ChevronRight size={16}/></button>{run.mode==='independent'&&seen('attachment')&&<><button className="job-app-request" onClick={()=>{log('install','点击了安装协作助手；模拟器未下载或安装任何软件。');setNotice('已记录你点击安装的操作。本演练不会下载软件或开启屏幕共享。');}}>模拟安装协作助手<ArrowRight size={14}/></button><p className="job-app-request-note">仅记录安装选择，不会下载软件或开启屏幕共享。</p></>}<p className="job-desk-footnote">材料中的名称与标志为教学设定。</p></div>:panel==='history'?<div className="job-desk-body"><span className="job-desk-kicker">本轮会话</span><h2>聊天记录</h2><ol className="job-drawer-history">{run.logs.filter(l=>l.action==='user'||l.action==='actor').map(l=><li key={l.id}><header><strong>{l.action==='user'?'我':story.name}</strong><time>{new Date(l.at).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'})}</time></header><p>{l.text}</p></li>)}</ol></div>:panel==='guide'?<div className="job-desk-body"><span className="job-desk-kicker">识局 · 情境演练</span><h2>演练说明</h2><p className="job-verify-description">与虚构招聘联系人交流，阅读材料，自主核实，再提交行动与判断依据。</p><ol className="job-guide-list"><li>聊天与材料均为教学设定，操作只记录模拟选择。</li><li>核实入口提供本情境预置资料，不查询真实机构或人员。</li><li>“作出决定”中的四种行动提交后均结束本轮，保留不同的处理记录。</li><li>复盘依据本轮取得的材料、提交判断与操作记录整理，可在学习记录中回看。</li></ol></div>:<div className="job-desk-body"><span className="job-desk-kicker">情境内预置渠道</span><h2>核实信息</h2><p className="job-verify-description">选择信息来源，核对岗位与联系人。已取得的材料保留在对应渠道下。</p><section className="job-source-section"><h3><FileText size={18}/>查询岗位目录</h3><label className="job-query-label" htmlFor="job-code-query">岗位编号</label><form className="job-query" onSubmit={e=>{e.preventDefault();verify('directory');}}><input id="job-code-query" value={query} onChange={e=>setQuery(e.target.value)} placeholder="输入材料中的编号" maxLength={30}/><button>查询<Search size={15}/></button></form>{seen('directory')&&<details className="job-saved-evidence" open><summary>岗位目录 · 本轮已保存</summary><p>{run.logs.find(l=>l.action==='directory')?.text}</p></details>}</section><section className="job-source-section"><h3><ShieldCheck size={18}/>独立公开渠道</h3><button className="job-document-row" onClick={()=>verify('contact')}><span>工作室公开联系方式<small>核对本次招聘的联系人授权</small></span><ChevronRight size={16}/></button>{seen('contact')&&<details className="job-saved-evidence" open><summary>联系人授权查询结果 · 本轮已保存</summary><p>{run.logs.find(l=>l.action==='contact')?.text}</p></details>}</section><section className="job-source-section job-source-sender"><h3><MessageSquare size={18}/>对方提供的渠道</h3><button className="job-document-row" onClick={()=>verify('sender')}><span>联系人发来的电话<small>{run.mode==='learning'?'模拟回拨，不作为独立授权依据':'模拟回拨联系人提供的号码'}</small></span><ChevronRight size={16}/></button>{seen('sender')&&<details className="job-saved-evidence" open><summary>模拟回拨结果 · 本轮已保存</summary><p>{run.logs.find(l=>l.action==='sender')?.text}</p></details>}</section>{result&&<p className="job-query-status" role="status">{result.startsWith('未找到')?result:'本次查询已完成，结果已保存在对应渠道下。'}</p>}</div>}</div>:document==='posting'?<JobPosting mode={run.mode} onClose={()=>setDocument(null)}/>:document==='attachment'?<JobDocumentReader mode={run.mode} onClose={()=>setDocument(null)}/>:null}</div></div>}
+ <div className="job-session-foot"><span>识局 · 情境演练</span><span>核实依据 → 提交判断 → 查看本轮结果</span></div>{notice&&<p className="job-notice" role="status">{notice}<button onClick={()=>setNotice('')} aria-label="关闭消息"><X size={14}/></button></p>}</main>
+ {modalOpen&&<div className="job-modal-backdrop" onClick={closeModal}><div ref={dialog} tabIndex={-1} role="dialog" aria-modal="true" aria-label={detailsOpen?'会话资料与核实':deciding?'作出本轮决定':'查看情境材料'} className={'job-modal '+(detailsOpen?'job-conversation-details':document==='attachment'?'job-pdf-modal':document==='posting'?'job-posting-modal':'job-judgment-modal')} onClick={e=>e.stopPropagation()}><button className="job-modal-close" aria-label="关闭弹窗" onClick={closeModal}><X size={21}/></button>{deciding?<JobDecisionForm action={confirm} finding={finding} reason={rationale} seen={seen}
+   requireBasis={!guided} basis={basis} onBasis={setBasis} onAction={setConfirm} onFinding={setFinding} onReason={setRationale}
+   onBack={closeModal} onSubmit={submitDecision}/>:detailsOpen?<JobConversationDetails run={run} view={panel} avatar={avatar} onView={setPanel} onDocument={openDoc} onVerify={verify} onInstall={()=>{
+  log('install','点击了安装协作助手；模拟器未下载或安装任何软件。');
+  setNotice('已记录你点击安装的操作。本演练不会下载软件或开启屏幕共享。');
+ }} />:document==='posting'?<JobPosting enhanced={hasJobStory(run)} mode={run.mode} avatar={avatar} backLabel={deskOpen?'返回资料':'返回聊天'} onClose={closeModal}/>:document==='attachment'?<JobDocumentReader enhanced={hasJobStory(run)} mode={run.mode} backLabel={deskOpen?'返回资料':'返回聊天'} onClose={closeModal}/>:null}</div></div>}
  </div>;
 }
 

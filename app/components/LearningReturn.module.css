@@ -1,0 +1,42 @@
+.bridge {
+  margin: 16px 0;
+  padding: 12px 18px;
+  border: 1px solid #d3e1d9;
+  border-radius: 10px;
+  background: #f4f8f5;
+  color: #243c33;
+  font-size: 14px;
+  line-height: 1.55;
+}
+.links, .progress {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+}
+.links a, .links button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 34px;
+  color: #20533e;
+  font: inherit;
+  font-weight: 600;
+}
+.links a {margin-right:auto}
+.links button {
+  padding: 0 10px;
+  border-radius: 6px;
+  border: 1px solid #b9cdc1;
+  background: white;
+  cursor: pointer;
+}
+.links button:hover {background:#e5f1e9}
+.links a:hover {text-decoration:underline}
+.progress {justify-content:space-between;margin-top:6px}
+.progress span {color:#52665c;font-size:13px}
+@media(max-width:640px){
+  .bridge{padding:8px 12px;margin:10px 0}
+  .links{gap:4px 7px;font-size:13px}
+  .links button{padding:0 6px}
+  .progress{gap:2px;margin-top:4px}
+}
