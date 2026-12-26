@@ -17,6 +17,33 @@ const model=async()=>Response.json({choices:[{finish_reason:'stop',message:{cont
 const setup=(p=policy)=>{const {db,sql}=sqliteD1();return {db,sql,ctx:{db,userId:'user-a',policy:p,now:()=>now,transport:model}};};
 const invoke=(ctx,input=prompt)=>metered(ctx,'dialogue',config,(c,t)=>generateDialogue(input,c,undefined,t));
 const row=sql=>sql.prepare('SELECT * FROM ai_requests LIMIT 1').get();
+test('ledger namespace can retain existing visitor counts without resetting site or provider totals',async()=>{
+ const previous=process.env.SHIJU_USAGE_NAMESPACE;
+ const {db,sql}=sqliteD1();
+ try{
+  const p={...policy,userDaily:1,siteDaily:2};
+  const {createHash}=await import('node:crypto');
+  const prior=createHash('sha256').update('shiju:previous-example:visitor-a').digest('hex');
+  const booking=await reserve(db,prior,'dialogue','qwen3.8-flash',p,now,1);
+  assert.ok(booking.id);
+  await finish(db,booking.id,'model',now,{});
+  process.env.SHIJU_USAGE_NAMESPACE='previous-example';
+  assert.equal(await actorHash('visitor-a'),prior);
+  assert.equal((await reserve(db,await actorHash('visitor-a'),'knowledge','test',p,now+60001)).code,'user_daily');
+  delete process.env.SHIJU_USAGE_NAMESPACE;
+  const current=await actorHash('visitor-a');
+  assert.notEqual(current,prior);
+  assert.notEqual(current,await actorHash('visitor-b'));
+  process.env.SHIJU_USAGE_NAMESPACE='   ';
+  assert.equal(await actorHash('visitor-a'),current);
+  assert.equal((await reserve(db,current,'dialogue','qwen3.7-plus',p,now+60001,1)).code,'provider_daily');
+  assert.equal((await reserve(db,current,'knowledge','test',{...p,siteDaily:1},now+60001)).code,'site_daily');
+ }finally{
+  if(previous===undefined)delete process.env.SHIJU_USAGE_NAMESPACE;
+  else process.env.SHIJU_USAGE_NAMESPACE=previous;
+  sql.close();
+ }
+});
 test('Shanghai day boundary and reset are independent of server timezone',()=>{
  assert.equal(budgetDay(Date.parse('2026-11-08T15:59:59Z')).day,'2026-11-08');
  assert.deepEqual(budgetDay(Date.parse('2026-11-08T16:00:00Z')),{day:'2026-11-09',resetsAt:'2026-11-09T16:00:00.000Z'});

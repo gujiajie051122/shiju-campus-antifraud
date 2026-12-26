@@ -4,7 +4,7 @@
 
 兼职联系人发来一份办理通知，买家发来一张付款截图。你会接着问什么，去哪里核实，最后怎么选？在「求职兼职」和「校园二手交易」中，可以自由追问、查看材料、独立核实，再回到某一步换个选择，比较两次结果。
 
-[下载国赛源码](https://github.com/gujiajie051122/shiju-campus-antifraud/archive/refs/heads/main.zip) · [启动说明](#quick-start) · [演练路线](#walkthrough) · [测试方法](#checks) · [查看省赛版](https://github.com/gujiajie051122/shiju-campus-antifraud/tree/161aa9da52d60a4e31b7e31507cfea4d17dd6dee)
+[下载国赛源码](https://github.com/gujiajie051122/shiju-campus-antifraud/archive/refs/heads/main.zip) · [启动说明](#quick-start) · [演练路线](#walkthrough) · [测试方法](#checks) · [开发记录](docs/开发记录.md) · [查看省赛版](https://github.com/gujiajie051122/shiju-campus-antifraud/tree/161aa9da52d60a4e31b7e31507cfea4d17dd6dee)
 
 **首次体验**　下载并解压，在包含 `package.json` 的目录使用 Node.js 24 和 npm 执行以下命令。首次安装依赖需要联网。演示模式无需 API 密钥，使用本地规则与资料检索。
 

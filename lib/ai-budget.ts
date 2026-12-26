@@ -28,7 +28,13 @@ export function budgetPolicy(env:Record<string,string|undefined>=process.env):Bu
  };}catch{return null;}
 }
 export function budgetDay(now:number){const shifted=now+8*3600000;const day=new Date(shifted).toISOString().slice(0,10);return {day,resetsAt:new Date((Math.floor(shifted/86400000)+1)*86400000-8*3600000).toISOString()};}
-export async function actorHash(id:string){const bytes=await crypto.subtle.digest("SHA-256",new TextEncoder().encode("shiju:appgprj_6aef3fc7ab888191933ff7d3ac43e3c2:"+id));return Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,"0")).join("");}
+export async function actorHash(id:string){
+ // Keep an existing ledger's namespace stable without embedding a hosting ID.
+ const namespace=process.env.SHIJU_USAGE_NAMESPACE?.trim() || "usage:v1";
+ const input=new TextEncoder().encode(`shiju:${namespace}:${id}`);
+ const bytes=await crypto.subtle.digest("SHA-256",input);
+ return Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,"0")).join("");
+}
 
 // The predicate and insert run as ONE write statement on D1's primary.
 // A separate read-then-increment would allow simultaneous requests to exceed caps.
