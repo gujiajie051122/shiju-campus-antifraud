@@ -40,7 +40,7 @@ test('expanded topics retrieve the relevant reviewed guidance among the availabl
 });
 test('all knowledge entries have unique IDs and traceable source locations',()=>{
  assert.equal(new Set(knowledgeChunks.map(c=>c.id)).size,knowledgeChunks.length);
- assert.equal(knowledgeChunks.length,45);
+ assert.equal(knowledgeChunks.length,47);
  for(const c of knowledgeChunks){assert.ok(c.text.length>30);assert.ok(c.source.publisher&&c.source.date&&c.source.locator);assert.equal(new URL(c.source.url).protocol,'https:');}
 });
 test('short action followups prioritize immediate remedy without losing conversation context',async()=>{
