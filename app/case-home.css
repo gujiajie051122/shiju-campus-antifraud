@@ -56,3 +56,5 @@
 .case-player-timeline time{min-width:37px;text-align:center}
 .case-player-screen .case-player-status{bottom:96px}.case-player-screen .case-player-error{bottom:92px}
 @media(max-width:640px){.case-player-timeline{gap:8px;padding:8px 10px;font-size:11px}}
+
+.case-player-screen .case-player-error{inset:0;gap:10px}.case-player-error button{display:inline-flex;align-items:center;gap:8px;background:#f5d59e;color:#122632;padding:10px 16px;border-radius:4px;font-weight:600}

@@ -8,17 +8,21 @@ import {IllustratedLesson} from "./IllustratedLesson";
 import {SiteNav} from "./SiteNav";
 import {KnowledgeChat} from "./KnowledgeChat";
 import {lessons,learningKey,readLearning,type LearningProgress} from "@/lib/learning";
+import {practiceBank} from "@/lib/practice-bank";
 
 type Tab="courses"|"quiz"|"ask";
-type LearningLocation={reading:boolean;quizScope:string;tab:Tab;lessonId:string};
+type LearningLocation={back?:string;reading:boolean;quizScope:string;tab:Tab;lessonId:string};
 const subscribeHydration=()=>()=>{};
 function readLocation():LearningLocation {
   const params=new URLSearchParams(window.location.search);
   const requestedTab=params.get("tab"),requestedLesson=params.get("lesson"),requestedScope=params.get("scope");
   const tab=requestedTab==="ask"||requestedTab==="quiz"?requestedTab:"courses";
   const lesson=lessons.find(item=>item.id===requestedLesson);
-  const quizScope=tab==="quiz"&&requestedScope&&(requestedScope==="wrong"||lessons.some(item=>item.id===requestedScope))?requestedScope:"";
-  return {tab,reading:tab==="courses"&&Boolean(lesson),lessonId:lesson?.id??"jobs",quizScope};
+  const quizScope=tab==="quiz"&&requestedScope&&(requestedScope==="wrong"||lessons.some(item=>item.id===requestedScope)||practiceBank.some(item=>item.id===requestedScope))?requestedScope:"";
+  const from=params.get("fromReview"),id=params.get("run"),topic=params.get("topic")??"";
+  const back=id&&/^[\w-]{1,80}$/.test(id)&&(from==="job"||from==="trade")?
+    (from==="job"?"/review":"/simulation/trade")+"?run="+id+(/^[a-z]{1,12}$/.test(topic)?"&topic="+topic:"")+"#review-practice":undefined;
+  return {back,tab,reading:tab==="courses"&&Boolean(lesson),lessonId:lesson?.id??"jobs",quizScope};
 }
 function readSavedLearning():{progress:LearningProgress;error:string} {
   try{return {progress:readLearning(typeof window==="undefined"?null:JSON.parse(localStorage.getItem(learningKey)||"null")),error:""};}
@@ -46,6 +50,7 @@ function LearningCenterContent(){
     try{localStorage.setItem(learningKey,JSON.stringify(next));}
     catch{error="浏览器未能保存记录，本次进度仅在当前页面保留。";}
     setSaved({progress:next,error});
+    return !error;
   }
 
   function chooseTab(t:Tab,scope=t==="quiz"?quizScope:""){
@@ -69,6 +74,7 @@ function LearningCenterContent(){
     <SiteNav active="/learn"/>
     <main className="learning-main">
 
+      {location.back&&<a href={location.back} style={{display:"inline-flex",padding:"12px 0",color:"#20533e",fontWeight:600}}>← 返回本轮针对性练习</a>}
       {!inLesson&&<nav className="learn-tabs" aria-label="学习方式">{([{id:"courses",label:"课程学习",Icon:BookOpen},{id:"quiz",label:"题库练习",Icon:ClipboardList},{id:"ask",label:"知识问答",Icon:MessageCircle}] as const).map(t=><button key={t.id} aria-pressed={tab===t.id} onClick={()=>chooseTab(t.id)}><t.Icon size={18}/>{t.label}</button>)}</nav>}
       {storageError&&<p className="learn-status" role="status">{storageError}</p>}
       <div hidden={tab!=="courses"||reading}><LearningCatalog progress={progress} onOpen={openLesson}/></div>

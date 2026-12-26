@@ -1,0 +1,306 @@
+/* Shared reading, navigation and feedback styles. The two simulated chat apps
+   keep their own sender colours and controls. */
+:root {
+  --sj-navy:#121e27;
+  --sj-gold:#edc58e;
+  --sj-ink:#182d38;
+  --sj-muted:#516370;
+  --sj-rule:#dce4e7;
+  --sj-teal:#175944;
+}
+body :is(button,a,summary,select,input,textarea,[tabindex]):focus-visible {
+  outline:3px solid #167795;
+  outline-offset:3px;
+}
+body :is(.site-nav,.case-stage,.scenario-carousel) :focus-visible {
+  outline-color:#ffdc9e;
+  outline-offset:-3px;
+}
+body :is(button,a,summary,select){touch-action:manipulation}
+body :is(.site-nav,.case-header,.job-conversation .site-nav) {
+  background:var(--sj-navy);
+  color:white;
+  height:72px;
+  flex-direction:row;
+  min-height:72px;
+  padding:0 max(4%,calc((100vw - 1360px)/2));
+  border:0;
+  align-items:center;
+  gap:20px;
+}
+body :is(.site-nav,.case-header,.job-conversation .site-nav) :is(.site-logo,.case-brand) {gap:18px}
+body :is(.site-nav,.case-header,.job-conversation .site-nav) :is(.site-logo,.case-brand) .shiju-logo {
+  width:121px;filter:brightness(0) invert(1);
+}
+body :is(.site-nav,.case-header,.job-conversation .site-nav) :is(.site-tagline,.case-brand>span){
+  font:400 12px/1.5 "Microsoft YaHei",sans-serif;color:#cbd5da;
+  border-left:1px solid #51606a;letter-spacing:.055em;padding-left:18px;
+}
+body :is(.site-nav,.case-header,.job-conversation .site-nav) nav{height:100%;display:flex;align-items:stretch;gap:clamp(18px,2.65vw,42px)}
+body :is(.site-nav,.case-header,.job-conversation .site-nav) nav a {
+  display:inline-flex;align-items:center;position:relative;
+  color:#d6dfe4;font-size:15px;font-weight:500;line-height:1.3;
+  padding:3px 1px 0;border:0;border-bottom:3px solid transparent;
+  min-height:44px;transition:color .16s,border-color .16s;
+}
+body :is(.site-nav,.case-header,.job-conversation .site-nav) nav a:hover {color:#fff;border-color:#8d9ba6}
+body :is(.site-nav,.case-header,.job-conversation .site-nav) nav a[aria-current=page] {color:var(--sj-gold);border-color:currentColor}
+body .case-header nav a[aria-current=page]::after{display:none}
+body .case-header nav a{height:100%}
+.case-home .case-kicker b{font-size:12px;letter-spacing:.06em;font-variant-numeric:tabular-nums;padding:4px 8px;border:1px solid #f9d7a77d;border-radius:4px}
+.case-home .case-shade{background:linear-gradient(90deg,#0b1724f7,#0b1724cd 34%,#0b172448 73%,#0b17243b),linear-gradient(0deg,#101c27e0,transparent 60%)}
+.case-home .case-copy{margin-top:clamp(56px,8.5vh,108px)}
+.case-home .case-copy h1{letter-spacing:.01em;line-height:1.37;font-weight:700}
+.case-home .case-actions{gap:22px;margin-top:13px}
+.case-home .case-watch,.case-home .case-read{
+  color:#f9fbfc;background:none;border:0;text-shadow:inherit;
+  padding:0;min-height:40px;font-size:15px;font-weight:500;gap:8px
+}
+.case-home .case-watch:hover,.case-home .case-read:hover,.case-home .case-study:hover{color:var(--sj-gold)}
+.case-home .case-next{display:flex;align-items:center;gap:24px;width:fit-content;max-width:100%;border-top:1px solid #ffffff45;padding-top:19px;margin-top:14px}
+.case-next a{display:inline-flex;align-items:center;justify-content:center;gap:9px;line-height:1.4;min-height:46px;font-size:15px}
+.case-start{padding:0 20px;font-weight:700;background:var(--sj-gold);border-radius:5px;text-shadow:none;color:#142531}
+.case-start:hover{background:#ffdcac}
+.case-study{color:#fff}
+.case-home .case-auto{background:#101e2cc9;border-radius:6px;color:#fff}
+.case-home .case-video-toolbar:empty{display:none}
+.case-home .is-playing .case-next{visibility:hidden}
+
+/* Course library and practice */
+.learning-page .library-edition .learning-toolbar-label,
+.learning-page .pb-home h1.practice-heading{
+  display:block;position:static;margin:0;font:700 25px/1.38 "Microsoft YaHei",sans-serif;
+  color:var(--sj-ink);letter-spacing:.01em
+}
+.learning-page .learn-tabs button{min-height:48px;gap:8px;font-size:15px}
+.learning-page .library-edition .library-topics{display:flex;gap:8px 12px;flex-wrap:wrap;overflow:visible;height:auto;padding:8px 0 15px;margin:6px 0 0;border:0}
+.learning-page .library-edition .library-topics button{
+  padding:7px 14px;border:1px solid #dce3e6;border-radius:6px;
+  font-size:14px;font-weight:500;line-height:1.45;min-height:38px;
+  background:white;color:#374c5a;margin:0;white-space:nowrap
+}
+.learning-page .library-edition .library-topics button::after{display:none}
+.learning-page .library-edition .library-topics button:hover{border-color:#587487;background:#f3f7f8}
+.learning-page .library-edition .library-topics button[aria-pressed=true]{background:#1b3443;color:white;border-color:#1b3443}
+.learning-page .library-edition .library-progress-note{font-size:13px;color:var(--sj-muted);margin:0;line-height:1.7}
+.learning-page :is(.library-search,.knowledge-composer):focus-within{outline:2px solid #237280;outline-offset:2px}
+.learning-page .library-search input:focus-visible,.learning-page .knowledge-composer textarea:focus-visible{outline:none}
+.learning-page :is(.format-nav,.pb-filters) button{min-height:36px}
+.catalog-filter-summary{display:flex;justify-content:space-between;align-items:center;gap:14px;background:#f4f7f8;color:#334e5b;font-size:14px;padding:6px 14px;border-radius:6px;margin-bottom:15px;overflow-wrap:anywhere}
+.catalog-filter-summary button,.practice-reset{color:#175944;font-weight:600;min-height:36px;background:transparent;border:0;white-space:nowrap;text-decoration:underline;text-underline-offset:3px}
+.chapter-meter{background:#ebeeed;height:3px}
+.chapter-meter span{display:block;height:100%;background:#ae6636;transition:width .2s}
+.learning-page .reading-chapters button[aria-current=page]{color:#93431b;border-color:transparent}
+.learning-page .reading-chapters button[aria-current=page]::after{display:none}
+.learning-page .practice-meter{width:100%;display:block;border:0;height:5px;accent-color:#216047;margin-bottom:14px}
+.practice-meter::-webkit-progress-bar{background:#e6ede9}
+.practice-meter::-webkit-progress-value{background:#216047}
+.learning-page .pb-start{border-radius:8px;background:#f1f5f6}
+.learning-page .pb-start button{min-height:44px}
+.knowledge-main .knowledge-mobile-tools[hidden]{display:none}
+.learning-page .knowledge-compose-actions{gap:10px;flex-wrap:wrap}
+.learning-page .knowledge-compose-actions small{color:#4f626d;flex:1 1 170px}
+.question-count{font-size:12px;color:#4f626d;font-variant-numeric:tabular-nums}
+.learning-page .knowledge-composer textarea{font-size:16px;line-height:1.75}
+.learning-page .knowledge-composer textarea::placeholder{color:#667783}
+
+/* Lobby and chat */
+.scenario-lobby .scenario-entry-copy>p.mode-hint{min-block-size:0;font-size:14px;color:#dae6ea;line-height:1.6;margin-top:11px}
+.scenario-lobby .scenario-entry-actions{margin-top:16px}
+.scenario-lobby .scenario-ai-info{margin:0;background:#12222c;color:#d4e0e6;padding:0 max(5%,calc((100vw - 1240px)/2));border-top:1px solid #31444f}
+.scenario-lobby .scenario-ai-info summary{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:49px;font-size:14px;color:#e7eff2;cursor:pointer;padding:0}
+.scenario-ai-info summary span{color:var(--sj-gold)}
+.scenario-lobby .scenario-ai-info[open]{padding-bottom:16px}
+.scenario-lobby .scenario-ai-info>p{color:#d8e3e8;line-height:1.7;margin:2px 0 14px}
+.scenario-mode-options button,.scenario-carousel-options button{min-height:41px}
+.job-conversation .job-context{height:54px}
+.job-conversation .job-workspace{height:calc(100dvh - 164px);min-height:480px;max-height:1150px}
+.job-conversation .job-chat-scroll{scrollbar-color:#4f665fb3 transparent;overscroll-behavior:contain}
+.job-conversation .job-chat-scroll:focus-visible,.trade-market .trade-messages:focus-visible{outline-offset:-3px}
+.job-conversation .job-message{margin:14px 0}
+.job-conversation .job-bubble{line-height:1.62;overflow-wrap:anywhere}
+.job-conversation .job-message.job-mine .job-bubble,.job-conversation .job-mine .job-bubble::before{background:#aeec92}
+.trade-market .trade-chat{position:relative}
+.trade-market .trade-messages{overscroll-behavior:contain}
+.trade-market .trade-messages :is(.trade-own-message,.trade-buyer-message) p{line-height:1.6;overflow-wrap:anywhere}
+body :is(.trade-chat,.job-chat-history) .conversation-jump{
+ position:absolute;z-index:4;right:16px;background:white;color:#174f42;
+ font-size:13px;font-weight:600;padding:8px 14px;border:1px solid #b6cec7;
+ border-radius:24px;box-shadow:0 3px 14px #132c3330;min-height:38px
+}
+body .conversation-jump:not([hidden]){display:inline-flex;align-items:center;gap:5px}
+.job-conversation .job-composer textarea,.trade-composer #trade-message{font-size:16px}
+.job-conversation .job-composer textarea::placeholder,.trade-composer #trade-message::placeholder{color:#63747f}
+.scenario-brief .brief-copy p{line-height:1.6}
+.job-conversation .job-composer-tools small{color:#53646e}
+
+/* Review and record views */
+.review-start{max-width:1080px;display:grid;grid-template-columns:40% minmax(0,1fr);background:#f4f6f6;margin:clamp(20px,6vh,80px) auto;border-radius:12px;overflow:hidden}
+.review-start>img{width:100%;height:100%;object-fit:cover;object-position:66% center;min-height:0}
+.review-start>div{padding:clamp(25px,4vw,60px);text-align:left}
+.review-start>div>span{color:#94511e;font-weight:650;font-size:14px}
+.review-start h1{font-size:clamp(24px,2.25vw,32px);line-height:1.45;margin:15px 0;color:var(--sj-ink);text-wrap:balance}
+.review-start p{font-size:15px;color:var(--sj-muted);line-height:1.8}
+.review-start ol{list-style:none;padding:0;display:grid;gap:14px;margin:24px 0;color:#334c57}
+.review-start li,.review-start a,.review-links a{display:inline-flex;align-items:center;gap:10px;font-size:15px}
+.review-start li svg{width:19px;height:19px;color:#235c4d}
+.review-start a{min-height:44px;padding:0 18px;border-radius:6px;color:#21443c}
+.review-start a:first-of-type{background:#1b3443;color:#fff}
+.review-links{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 18px}
+.review-links a{border:1px solid #cfdbdf;background:#fff;border-radius:6px;color:#214653;min-height:40px;padding:6px 15px;font-size:14px;font-weight:600}
+.review-links a:hover,.verification-chart a:hover{background:#e7f1ed;border-color:#658c80}
+.review-links a[href="#review-practice"]{background:#205947;border-color:#205947;color:#fff}
+.review-links a[href="#review-practice"]:hover{background:#123d30}
+#trade-checks,.job-ai-reflection,.job-ai-generate{scroll-margin-top:30px}
+.job-review-refined .job-ai-reflection,.trade-page .job-ai-reflection{padding:clamp(16px,2vw,26px)}
+.job-ai-reflection .job-ai-generate small,.job-ai-reflection .job-ai-factor label{font-size:13px;line-height:1.65}
+.job-ai-reflection .job-ai-generate input{width:17px;height:17px;accent-color:#1a503d}
+.job-ai-reflection .job-ai-feedback button{min-height:40px}
+.job-ai-reflection .job-ai-evidence{overflow-wrap:anywhere}
+.records-overview .record-training{display:block;margin-top:3px}
+.records-overview .record-training a{color:#14533f;display:inline-block;text-decoration:underline;text-underline-offset:3px;padding:5px 0}
+.records-overview .records-filters button,.records-overview .records-toolbar select{min-height:38px}
+.records-overview .verification-trend{
+ display:flex;align-items:center;justify-content:space-between;gap:24px;
+ background:#f2f7f6;border:1px solid #dce9e5;border-radius:9px;padding:18px 22px;margin:0 0 20px
+}
+.verification-trend header,.verification-trend header h2{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.verification-trend header h2{font-size:18px;color:#1d4239;margin:0}
+.verification-trend select{background:#fff;border:1px solid #c6d8d2;border-radius:5px;min-height:34px;color:#255646;font-size:13px;padding:3px 10px}
+.verification-trend p{font:400 15px/1.65 "Microsoft YaHei",sans-serif;margin:10px 0 3px;color:#233c44}
+.verification-trend p b{color:#174c3c;font-size:17px}
+.verification-trend small{font-size:12px;line-height:1.65;color:var(--sj-muted)}
+.verification-chart{display:flex;justify-content:space-evenly;gap:4px;flex-shrink:0}
+.verification-chart a{display:grid;text-align:center;color:#445c62;font-size:12px;border:1px solid transparent;border-radius:7px;gap:7px;padding:6px 10px}
+.verification-chart a:last-child{background:white;border-color:#d7e5e0;color:#184c3e}
+.verification-chart a>span{display:flex;flex-direction:column-reverse;gap:3px;height:38px;align-items:center}
+.verification-chart i{width:34px;max-width:100%;background:#dbe4e4;flex:1;border-radius:2px}
+.verification-chart i[data-checked=true]{background:#39806b}
+.verification-chart time{display:flex;align-items:center;justify-content:center;white-space:nowrap}
+
+@media(max-width:980px){
+ body :is(.site-nav,.case-header,.job-conversation .site-nav) :is(.site-tagline,.case-brand>span){display:none}
+ body :is(.site-nav,.case-header,.job-conversation .site-nav) nav a{font-size:14px}
+ .records-overview .verification-trend{align-items:stretch;flex-direction:column;gap:12px}
+ .verification-chart a{flex:1;max-width:120px}
+ .verification-chart a:only-child{max-width:100%;display:flex;align-items:center;justify-content:space-between;gap:12px}
+ .verification-chart a:only-child>span{flex-direction:row;flex:1;height:10px}
+ .verification-chart a:only-child i{height:10px}
+}
+@media(max-width:740px){
+ body :is(.site-nav,.case-header,.job-conversation .site-nav){
+   height:94px;min-height:94px;flex-direction:column;align-items:flex-start;
+   padding:10px 16px 0;gap:6px;justify-content:space-between
+ }
+ body :is(.site-nav,.case-header,.job-conversation .site-nav) :is(.site-logo,.case-brand) .shiju-logo{width:101px}
+ body :is(.site-nav,.case-header,.job-conversation .site-nav) :is(.site-tagline,.case-brand>span){display:inline;font-size:11px;padding-left:14px}
+ body :is(.site-nav,.case-header,.job-conversation .site-nav) nav{width:100%;gap:0;height:44px;justify-content:space-between}
+ body :is(.site-nav,.case-header,.job-conversation .site-nav) nav a{font-size:clamp(12px,3.45vw,14px);padding:1px 0 0}
+ .case-home .case-copy{margin:clamp(42px,8vh,76px) 5% 0;width:90%}
+ .case-home .case-kicker{font-size:12px}
+ .case-home .case-copy h1{font-size:clamp(23px,6.5vw,34px);line-height:1.45}
+ .case-home .case-next{gap:16px;margin-top:8px;padding-top:14px}
+ .case-home .case-next a{font-size:14px;min-height:44px}
+ .case-home .case-start{padding:0 14px}
+ .case-home .case-auto{margin-right:12px}
+ .case-home .case-shade{background:linear-gradient(0deg,#101c28f5,#0e1a28bf 62%,#11213173)}
+ .learning-page .library-edition .learning-toolbar-label,.learning-page .pb-home h1.practice-heading{font-size:21px}
+ .learning-page .library-edition .library-topics{gap:7px;display:flex;flex-wrap:wrap;mask-image:none}
+ .learning-page .library-edition .library-topics button{font-size:13px;padding:6px 10px}
+ .learning-page .library-edition .library-progress-note{font-size:12px}
+ .learning-page .library-edition .library-search input{font-size:16px}
+ .learning-page .learn-tabs button{font-size:14px;gap:6px}
+ .learning-page .reading-chapters button{min-height:44px;font-size:clamp(11px,3.2vw,14px)}
+ .learning-page .knowledge-compose-actions small{flex-basis:100%}
+ .scenario-lobby .scenario-entry-actions{margin-top:12px}
+ .scenario-lobby .scenario-entry-copy>p.mode-hint{font-size:13px}
+ .job-conversation .job-context{height:44px}
+ .job-conversation .job-workspace{height:calc(100dvh - 138px);min-height:440px}
+ .job-conversation .job-chat-scroll{padding-bottom:24px}
+ .job-conversation .job-chat-actions button{min-height:36px}
+ .job-conversation .job-chat-actions button svg{flex:none}
+ .job-conversation .job-bubble{font-size:15px}
+ .trade-market.is-messages{height:clamp(510px,calc(100dvh - 155px),850px)}
+ .review-start{grid-template-columns:1fr;margin:10px auto}
+ .review-start>img{height:clamp(128px,36vw,180px);object-position:center 46%}
+ .review-start>div{padding:22px}
+ .review-start h1{font-size:23px}
+ .review-start ol{margin:18px 0}
+ .review-links{gap:6px}
+ .review-links a{font-size:13px;flex:1;justify-content:center;padding:6px 5px;text-align:center}
+ .records-overview .verification-trend{padding:14px}
+ .verification-chart{gap:2px}
+ .verification-chart a{min-width:0;padding:6px 1px}
+ .verification-chart time{font-size:11px}
+ .verification-trend select{margin-left:auto}
+}
+@media(max-width:360px){
+ .case-home .case-next{gap:10px}
+ .case-home .case-next a{font-size:13px}
+ .case-home .case-start{padding:0 10px}
+ .learning-page .learn-tabs button{font-size:13px}
+ .verification-chart time svg{display:none}
+}
+@media(max-height:740px){
+ .case-home .case-copy{margin-top:34px}
+ .case-home .case-copy>p,.case-home .case-copy h1{margin-top:14px}
+}
+@media(prefers-reduced-motion:reduce){
+ body :is(.site-nav,.case-header) nav a,.chapter-meter span{transition:none}
+ .job-chat-scroll,.trade-messages{scroll-behavior:auto}
+}
+
+.scenario-lobby .scenario-ai-info>summary{width:100%}
+.scenario-lobby .scenario-ai-info .usage-panel{background:#fff;border-radius:7px;padding:14px 18px;color:#203744}
+.scenario-lobby .scenario-ai-info .usage-panel summary{color:#255444;font-weight:600}
+.scenario-lobby .scenario-ai-info .usage-panel p{color:#425668}
+.scenario-lobby .scenario-ai-info .usage-panel small{color:#445864}
+.review-start h1{word-break:normal;text-wrap:pretty}
+.job-ai-reflection:focus-visible,#review-practice:focus-visible,#branch-replay:focus-visible{outline-offset:4px;border-radius:6px}
+.job-conversation .job-chat-actions :is(button,a),.trade-market-header button{cursor:pointer}
+@media(max-height:620px) and (min-width:741px){
+ .job-conversation .job-context{height:42px}
+ .job-conversation .job-workspace{min-height:435px;height:calc(100dvh - 123px)}
+ .job-conversation .job-session-foot{display:none}
+ .trade-market.is-messages{min-height:440px;height:calc(100dvh - 135px)}
+}
+.learning-page .knowledge-discover nav{display:flex;flex-wrap:wrap;gap:6px 16px;overflow:visible}
+.learning-page .knowledge-discover nav button{min-height:39px}
+.learning-page .pb-search input::placeholder{color:#64727c}
+.learning-page .learn-tabs button,.case-home .case-actions button{cursor:pointer}
+@media(min-width:741px) and (max-height:790px) {
+ .job-conversation .job-chat-date{margin:8px 0}
+ .job-conversation .job-chat>header{min-height:55px;height:55px}
+ .job-conversation .job-chat-scroll{padding-bottom:24px}
+ .job-conversation .job-message{margin:8px 0}
+ .job-conversation .job-workspace{height:calc(100dvh - 155px)}
+ .job-conversation .job-composer{padding-block:6px 10px}
+ .job-conversation .job-composer textarea{height:48px;min-height:48px}
+}
+@media(max-width:740px){
+ .review-start h1{max-width:14em}
+ .knowledge-main .knowledge-discover nav button{font-size:13px}
+ .job-conversation .job-chat-actions{gap:6px}
+ .records-overview .records-toolbar-actions{gap:6px}
+ .learning-page .pb-heading>span{display:flex;align-items:baseline;flex-wrap:wrap;gap:3px}
+ .learning-page .pb-heading>span small{flex-basis:100%}
+ .learning-page .pb-heading .pb-topic-total{display:none}
+ .learning-page .library-edition .library-topics{padding-top:4px}
+}
+@media(max-width:360px){
+ .learning-page .library-edition .library-topics button{padding-inline:7px}
+ .review-links a{font-size:12px}
+}
+
+.usage-panel .usage-heading{flex-wrap:wrap;gap:8px}.usage-panel .usage-refresh{font-size:14px;font-weight:600;min-height:36px;padding:4px 12px;border:1px solid currentColor;border-radius:6px;color:inherit;background:transparent}.usage-panel .usage-refresh:disabled{opacity:.7}
+
+/* Multimodal speech controls & AI thinking/streaming indicators */
+.workshop-thinking{display:inline-flex;align-items:center;gap:7px;font-size:13px;color:#274e44;background:#edf6f3;border:1px solid #cce2da;border-radius:999px;padding:5px 12px;line-height:1.4}
+.workshop-thinking-spin{flex:none;animation:workshop-spin 1s linear infinite;color:#1b6b54}
+.workshop-stream-caret{display:inline-block;width:2px;height:1em;margin-left:2px;vertical-align:-2px;background:#1b6b54;animation:workshop-caret .75s steps(2,start) infinite}
+.workshop-speech-active{color:#16654d !important;background:#e4f4ee !important;border-radius:6px}
+@keyframes workshop-spin{to{transform:rotate(360deg)}}
+@keyframes workshop-caret{to{opacity:0}}
+@media(prefers-reduced-motion:reduce){
+ .workshop-thinking-spin,.workshop-stream-caret{animation:none}
+}

@@ -1,0 +1,47 @@
+
+.practice-exchange, .trade-messages li.practice-exchange {
+  align-self: center;
+  width: min(100%, 38rem);
+  max-width: 100%;
+  margin: 12px auto 4px;
+  list-style: none;
+}
+.practice-exchange [role="group"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+}
+.practice-exchange [role="group"] > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  color: #34504b;
+  background: #f4faf7;
+  border-radius: 16px;
+  padding: 5px 10px;
+}
+.practice-exchange [role="group"] button {
+  padding: 8px 13px;
+  border-radius: 18px;
+  background: #fff;
+  border: 1px solid #aed5c8;
+  color: #135d4d;
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.4;
+  min-height: 38px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.practice-exchange [role="group"] button:enabled:hover {background:#e1f4ec}
+.practice-exchange button:focus-visible {outline: 3px solid #17735b; outline-offset:2px}
+.practice-exchange button:disabled {opacity:.6;cursor:default}
+@media(max-width:600px) {
+  .practice-exchange [role="group"] {gap:6px}
+  .practice-exchange [role="group"] button {min-height:42px;padding:7px 10px}
+}

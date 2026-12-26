@@ -1,3 +1,4 @@
+import {WorkshopImage} from './WorkshopImage';
 import {useRef,useState} from 'react';
 import {ChevronRight,FileText,Phone,Search,ShieldCheck} from 'lucide-react';
 import {jobStories,type JobLog,type JobRun} from '@/lib/job-workshop';
@@ -27,7 +28,7 @@ export function JobConversationDetails({run,view,avatar,onView,onVerify,onDocume
  const evidence=(action:JobLog['action'])=>run.logs.find(log=>log.action===action);
  return <>
   <header className="job-details-contact">
-   <img src={avatar} width={42} height={42} alt=""/>
+   <WorkshopImage src={avatar} width={42} height={42} alt=""/>
    <div><strong>{story.name}</strong><span>{story.entry}</span></div>
   </header>
   <nav className="job-details-nav" aria-label="会话详情">
@@ -52,7 +53,7 @@ export function JobConversationDetails({run,view,avatar,onView,onVerify,onDocume
       <span className="job-details-icon job-details-pdf" aria-hidden="true">PDF</span><span><strong>{story.attachment}</strong><small>{story.name} 发送的附件</small></span><span className="job-details-read">{evidence('attachment')?'已查看':'查看'}</span><ChevronRight size={16} aria-hidden="true"/>
      </button>
     </div>
-    {run.mode==='independent'&&evidence('attachment')&&<>
+    {(run.mode==='independent'||run.mode==='authorizedConflict')&&evidence('attachment')&&<>
      <button type="button" className="job-app-request" onClick={onInstall}>模拟安装协作助手<ChevronRight size={16}/></button>
      <p className="job-app-request-note">仅记录安装选择，不会下载软件或开启屏幕共享。</p>
     </>}
@@ -95,7 +96,7 @@ export function JobConversationDetails({run,view,avatar,onView,onVerify,onDocume
      {run.logs.filter(log=>log.action==='actor'||log.action==='user').map(log=>{
       const own=log.action==='user';
       return <li key={log.id} className={own?'job-details-own':''}>
-       <img src={own?'/design/chat-student.webp':avatar} width={34} height={34} alt=""/>
+       <WorkshopImage src={own?'/previews/chat-student-96.webp':avatar} width={34} height={34} alt=""/>
        <div><header><strong>{own?'我':story.name}</strong><time dateTime={log.at}>{new Date(log.at).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})}</time></header>
         <div className="job-details-message">{log.quote&&<blockquote>{log.quote.name}：{log.quote.text}</blockquote>}<p>{log.text}</p></div>
        </div>
@@ -107,6 +108,7 @@ export function JobConversationDetails({run,view,avatar,onView,onVerify,onDocume
     <h2>演练说明</h2>
     <ul className="job-details-guide">
      <li>聊天、人物和材料都是教学设定，查询在当前情景内进行。</li>
+     <li>自由对话可能发送给已配置的云端模型。请勿输入个人隐私信息。</li>
      <li>准备好后，点「作出决定」提交行动与判断，结束本轮。</li>
      <li>复盘会整理你实际取得的材料和作出的选择，可在「学习记录」回看。</li>
     </ul>

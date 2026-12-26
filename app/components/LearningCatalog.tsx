@@ -1,4 +1,5 @@
 "use client";
+import Image from "next/image";
 
 import {useRef,useState} from "react";
 import {ArrowLeft, ArrowRight, ArrowUpRight, Search, BookOpen, Play, Check} from "lucide-react";
@@ -30,21 +31,22 @@ export function topicPicture(topic:string) {
 }
 
 function VideoCard({video}:{video:VideoCourse}) {
-  return <a className="library-course" href={video.url} target="_blank" rel="noreferrer">
+  const directVideo="watchUrl" in video;
+  return <a className="library-course" href={directVideo?video.watchUrl:video.url} target="_blank" rel="noreferrer">
     <div className="library-cover">
-      <img src={video.poster} alt={video.title+"原视频封面"} loading="lazy" referrerPolicy="no-referrer"/>
+      <Image unoptimized width={1280} height={720} src={video.poster} alt={video.title+"原视频封面"} loading="lazy" referrerPolicy="no-referrer"/>
       <span>{video.format}<Play size={13}/></span>
     </div>
     <small>{video.topic}</small>
     <h3>{video.title}</h3>
-    <p>{video.source} · 原站观看 · 不计入已读<ArrowUpRight size={14}/></p>
+    <p>{video.source} · {directVideo?"直达视频":"原站观看"} · 不计入已读<ArrowUpRight size={14}/></p>
   </a>;
 }
 
 function TextCard({lesson,completed,onOpen}:{lesson:Lesson;completed:boolean;onOpen:(id:string)=>void}) {
   return <button className="library-course library-text-course" onClick={() => onOpen(lesson.id)}>
     <div className="library-cover">
-      <img src={lessonArtwork(lesson.id)} alt={lessonEditorial[lesson.id].visualAlt} width={1200} height={800} loading="lazy"/>
+      <Image unoptimized src={lessonArtwork(lesson.id)} alt={lessonEditorial[lesson.id].visualAlt} width={1200} height={800} loading="lazy"/>
       <span>图文微课<BookOpen size={13}/></span>
       {completed && <b><Check size={14}/>已读</b>}
     </div>
@@ -62,7 +64,7 @@ export function LearningCatalog({progress,onOpen}:{progress:LearningProgress;onO
   const heading=useRef<HTMLHeadingElement>(null);
   const match = (topic:string,title:string) =>
     (subject === "全部课程" || topic === subject) &&
-    (!query.trim() || (title+topic).includes(query.trim()));
+    (!query.trim() || (title+topic).toLowerCase().includes(query.trim().toLowerCase()));
   const texts = lessons.filter(l => (format === "全部" || format === "图文课程") && match(l.topic??"",l.title));
   const videos = videoCourses.filter(v => (format === "全部" || format === v.format) && match(v.topic,v.title));
   let entries:Entry[] = [
@@ -85,22 +87,22 @@ export function LearningCatalog({progress,onOpen}:{progress:LearningProgress;onO
     : <TextCard key={entry.id} lesson={entry.lesson} completed={progress.completed.includes(entry.id)} onOpen={onOpen}/>;
   return <section className="library-v2 library-editorial library-edition">
     <header className="learning-toolbar">
-      <h1 className="sr-only" ref={heading} tabIndex={-1}>课程目录</h1>
-      <span className="learning-toolbar-label">按你关心的问题选课</span>
+      <h1 className="learning-toolbar-label" ref={heading} tabIndex={-1}>课程目录</h1>
       <label className="library-search"><Search size={18}/>
-        <input aria-label="搜索课程" placeholder="搜索课程或关键词" value={query} onChange={e => {setQuery(e.target.value);setPage(1);}}/>
+        <input type="search" aria-label="搜索课程" placeholder="搜索课程或关键词" value={query} onChange={e => {setQuery(e.target.value);setPage(1);}}/>
       </label>
     </header>
     <nav className="library-topics" aria-label="课程专题">
       {["全部课程",...subjects].map(s => <button key={s} aria-pressed={subject===s} onClick={() => {setSubject(s);setPage(1);}}>{s==="全部课程"?"全部":s}</button>)}
     </nav>
-    <p className="library-progress-note">共 {lessons.length} 节图文课程、{videoCourses.length} 项原站视频。图文完成后计入已读进度；视频在原站观看，本站不记录观看进度。</p>
+    <p className="library-progress-note">图文课已完成 {progress.completed.length} / {lessons.length} 节。{videoCourses.length} 个视频在原站观看，不计入课程进度。</p>
     <div className="library-layout">
       <div className="library-body">
         <nav className="format-nav" aria-label="教学形式">
           {formats.map(f => <button key={f} aria-pressed={format===f} onClick={() => {setFormat(f);setPage(1);}}>{f==="全部"?"全部形式":f}</button>)}
           <span className="library-result-count" aria-live="polite">{entries.length} 项课程资源</span>
         </nav>
+        {entries.length>0&&(query.trim()||format!=="全部"||subject!=="全部课程")&&<div className="catalog-filter-summary"><span>{[subject,format==="全部"?"":format,query.trim()&&"“"+query.trim()+"”"].filter(Boolean).join(" · ")}　{entries.length} 项</span><button onClick={resetFilters}>清除筛选</button></div>}
         {visibleEntries.length>0&&<div className={`library-feature${visibleEntries.length===1?" library-feature--single":""}`}>
           {visibleEntries.slice(0,3).map(renderCourse)}
         </div>}

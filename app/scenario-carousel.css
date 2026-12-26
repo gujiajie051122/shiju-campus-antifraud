@@ -35,6 +35,8 @@
   background: #0d1922;
 }
 .scenario-carousel-controls > span { padding-right: clamp(13px, 2.1vw, 32px); border-right: 1px solid #ffffff50; color: #acb7be; font-size: .92rem; line-height: 1.12; }
+.scenario-carousel-hint { margin-left: auto; color: #9aaab4; font-size: .82rem; white-space: nowrap; }
+@media(max-width:960px){ .scenario-carousel-hint { display: none; } }
 .scenario-carousel-options, .scenario-mode-options { display: flex; align-items: center; gap: clamp(23px, 3.35vw, 55px); }
 .job-lobby-page :is(.scenario-carousel-options,.scenario-mode-options) button {
   position: relative;

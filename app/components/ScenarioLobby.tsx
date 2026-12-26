@@ -1,4 +1,5 @@
 "use client";
+import Image from "next/image";
 
 import {useEffect,useState,type ReactNode} from "react";
 import useEmblaCarousel from "embla-carousel-react";
@@ -22,7 +23,7 @@ const steps={
 function ScenarioHero({kind,title,description,children,stepSet=kind}:{kind:"job"|"trade";title:string;description:ReactNode;children:ReactNode;stepSet?:keyof typeof steps}){
  const job=kind==="job";
  return <article className={`scenario-entry scenario-entry-${kind}`}>
-  <img className="scenario-entry-photo" src={job?"/design/campus-evening.webp":"/design/campus-textbook-trade.webp"} alt={job?"夜晚宿舍里，一位大学生查看手机消息":"大学生在桌前查看手机，旁边是准备转卖的教材"} width={1536} height={1024} draggable={false}/>
+  <Image unoptimized className="scenario-entry-photo" src={job?"/design/campus-evening.webp":"/design/campus-textbook-trade.webp"} alt={job?"夜晚宿舍里，一位大学生查看手机消息":"大学生在桌前查看手机，旁边是准备转卖的教材"} width={1536} height={1024} draggable={false}/>
   <div className="scenario-entry-copy">
    <h1>{title}</h1>
    <p>{description}</p>
@@ -44,15 +45,18 @@ export function ScenarioLobby({mode,onMode,onStart,hasSession,completed,ready,al
  const [tradeIndependent,setTradeIndependent]=useState(false);
  useEffect(()=>{
   if(!carousel)return;
-  const query=new URLSearchParams(location.search);
-  if(query.get("scenario")==="trade"){
-   carousel.scrollTo(1,true);
-   setTradeIndependent(query.get("mode")==="independent");
-  }
   const sync=()=>setSelected(carousel.selectedScrollSnap());
-  sync();
   carousel.on("select",sync).on("reInit",sync);
-  return ()=>{carousel.off("select",sync).off("reInit",sync);};
+  // Wait for the carousel to measure its slides before restoring a deep link.
+  const frame=requestAnimationFrame(()=>{
+   const query=new URLSearchParams(location.search);
+   if(query.get("scenario")==="trade"){
+    carousel.scrollTo(1,true);
+    setTradeIndependent(query.get("mode")==="independent");
+   }
+   sync();
+  });
+  return ()=>{cancelAnimationFrame(frame);carousel.off("select",sync).off("reInit",sync);};
  },[carousel]);
 
  const guided=mode==="learning";
@@ -62,6 +66,7 @@ export function ScenarioLobby({mode,onMode,onStart,hasSession,completed,ready,al
    <button type="button" disabled={!ready} aria-pressed={guided} onClick={()=>onMode("learning")}>引导演练</button>
    <button type="button" disabled={!ready} aria-pressed={!guided} onClick={()=>onMode("independent")}>独立挑战</button>
   </div>
+  <p className="mode-hint">{guided?"有步骤提示，适合第一次演练。":"自主选择核实渠道，提交时说明判断依据。"}</p>
   <div className="scenario-entry-actions">
    <button type="button" className="scenario-cta" disabled={!ready} onClick={onStart}>{hasSession?(completed?"查看本轮复盘":"继续上次情境"):"进入情境"}<ArrowRight size={18} aria-hidden="true"/></button>
    {resume}
@@ -75,6 +80,7 @@ export function ScenarioLobby({mode,onMode,onStart,hasSession,completed,ready,al
     <div className="scenario-carousel-options" role="group" aria-label="演练情景">
      {scenarioNames.map((name,index)=><button key={name} type="button" disabled={!carousel} aria-pressed={selected===index} onClick={()=>carousel?.scrollTo(index)}>{name}</button>)}
     </div>
+    <small className="scenario-carousel-hint">双情景支持：求职附件工具查证 · 二手交易截图识图与退款分支</small>
    </div>
    <div className="scenario-carousel-viewport" ref={viewport} tabIndex={0} role="group" aria-label="情景封面，可用左右方向键切换"
     onKeyDown={event=>{
@@ -93,6 +99,7 @@ export function ScenarioLobby({mode,onMode,onStart,hasSession,completed,ready,al
         <button type="button" aria-pressed={!tradeIndependent} onClick={()=>setTradeIndependent(false)}>引导演练</button>
         <button type="button" aria-pressed={tradeIndependent} onClick={()=>setTradeIndependent(true)}>独立挑战</button>
        </div>
+       <p className="mode-hint">{tradeIndependent?"自主核对售后进度，选择退款方式。":"有步骤提示，适合第一次演练。"}</p>
        <div className="scenario-entry-actions"><a className="scenario-cta" href={tradeIndependent?"/simulation/trade?mode=independent":"/simulation/trade"}>进入二手交易<ArrowRight size={18} aria-hidden="true"/></a></div>
       </ScenarioHero>
      </div>
@@ -103,7 +110,7 @@ export function ScenarioLobby({mode,onMode,onStart,hasSession,completed,ready,al
    <div className="catalog-section-title"><h2 id="scenario-resources-heading">真实案例</h2></div>
    <div className="scenario-related">{["tutor","customer","face"].map(id=>{
     const item=newsCases.find(value=>value.id===id)!;
-    return <a key={id} href={item.url} target="_blank" rel="noreferrer"><div><img src={item.poster} alt={item.alt} loading="lazy" referrerPolicy="no-referrer"/></div><h3>{id==="tutor"?"家教中介":id==="customer"?"客服来电":"视频交友"}<ArrowUpRight size={19}/></h3><p>{item.title}</p><small><BookOpen size={14}/>查看原报道 · {item.source}</small></a>;
+    return <a key={id} href={item.url} target="_blank" rel="noreferrer"><div><Image unoptimized width={1280} height={720} src={item.poster} alt={item.alt} loading="lazy" referrerPolicy="no-referrer"/></div><h3>{id==="tutor"?"家教中介":id==="customer"?"客服来电":"视频交友"}<ArrowUpRight size={19}/></h3><p>{item.title}</p><small><BookOpen size={14}/>查看原报道 · {item.source}</small></a>;
    })}</div>
   </section>
  </section>;
