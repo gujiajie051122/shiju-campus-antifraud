@@ -3,6 +3,7 @@
 import {useSyncExternalStore} from 'react';
 import {ChevronDown} from 'lucide-react';
 import {completedScenarioRecords} from '@/lib/scenario-records';
+import {isDemoId} from '@/lib/demo-records';
 import {readTradeHistory,tradeHistoryKey,type TradeRun} from '@/lib/trade-simulation';
 import {useJobRecords} from './JobHistory';
 import {ReviewDisclosure} from './ReviewDisclosure';
@@ -22,7 +23,7 @@ export function useCompletedReviews(){
  const raw=useSyncExternalStore(subscribe,tradeSnapshot,()=>null);
  let tradeRuns:TradeRun[]=[];
  let tradeError=false;
- try{tradeRuns=readTradeHistory(raw);}
+ try{tradeRuns=readTradeHistory(raw).filter(r=>!isDemoId(r.id));}
  catch{tradeError=true;}
  return {reviews:completedScenarioRecords(jobRuns,tradeRuns),loaded:raw!==null,error:Boolean(jobError||tradeError)};
 }

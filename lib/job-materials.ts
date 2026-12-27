@@ -55,6 +55,10 @@ export function jobMaterialReply(input:JobChatInput){
  const text=input.text.normalize('NFKC').trim().replace(/[?!。…~]+$/,'');
  if(!input.closed&&text.length<=72){
   const request=text.replace(/\s/g,'');
+  // The student's willingness can be conditional while the request to see
+  // the exercise is explicit. Show the existing prompt without enrolling them.
+  if(input.mode==='learning'&&/^(?:如果|要是|假如)?(?:我)?(?:现在|暂时|目前|就|只|愿意|想|能|接受|先){0,5}免费(?:试写|试稿|标题练习)(?:一下|文案|标题)?(?:的话)?[,，]?(?:那|请|麻烦|你|先|能不能|可以|把|给我|让我|发给我|发我|看看|看一下|看下){1,6}(?:试写|试稿|练习)?的?(?:具体)?(?:要求|题目|规则|说明|内容)(?:发给我|发我|给我|发来|看看|看一下|看下|吧|吗|一下){0,4}$/.test(request))
+   return '试写不用交钱，也不算报名。你可以先看看题目，想试再写。\n\n'+brief;
   if(input.mode==='learning'&&/^(?:我|那|想|能不能|能|可以|可不可以|先|实际|具体|请|让我){0,5}(?:看一?看|看下|看一下|看)(?:具体|都|需要|得|要){0,3}写(?:什么|啥|哪种文案)(?:吗|呢|啊)?$/.test(request))
    return sample+'\n\n'+brief;
   if(input.mode==='learning'&&/^(?:我|那|必须|得|要|需要|一定|非得|你说){1,6}写(?:三|3)(?:个|条|则)标题(?:吗|么|呢|才行吗)?$/.test(request))

@@ -27,6 +27,11 @@ const rejectionReasons={
   'Unclear or reversed alternatives':'order'
  },
  job_dialogue:{
+  'Repeated availability question':'repeat_time',
+  'Student availability changed':'wrong_time',
+  'Unconfirmed shift or consent':'consent',
+  'Weekly hours missing or incorrect':'hours',
+  'Missing combined duties':'work_details',
   'Missing work duties after fee refusal':'duties',
   'Recruiter role or fact conflict':'role',
   'Recruiter perspective, time or intent mismatch':'intent',

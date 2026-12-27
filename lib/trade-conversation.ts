@@ -4,7 +4,7 @@ const asksOrder=/(?<!退款|售后|物流|流水|运)单号(?:是|有)?(?:呢|�
 // Use the same monetary units in the read-only tool plan and in the
 // conversational fallback. A requested discount or difference is not a price.
 export const asksTradePrice=/(?<!便宜|便宜了|差|差了|少|少了|多|多了|补|退|减|减了|贵|贵了|十|百|千)几(?:块|元)|多少(?:块|元|钱)/;
-const asksAmount=/(?:付了|支付了|金额(?:是)?|付的)[^，。！？]{0,8}多少|什么金额|金额.{0,6}订单号.{0,6}多少|订单号.{0,6}金额.{0,6}多少/;
+const asksAmount=/(?:付了|支付了|金额(?:是)?|付的)[^，。！？]{0,8}多少|什么金额|金额.{0,6}订单号.{0,6}多少|订单号.{0,6}金额.{0,6}多少|(?:金额(?:和|与|、)订单(?:号|编号)|订单(?:号|编号)(?:和|与|、)(?:付款)?金额)(?:分别|各)?是(?:什么|多少)/;
 
 // An amount on either side of a transaction is not proof of attribution.
 // Keep the amount and the inference independent so either can come first.

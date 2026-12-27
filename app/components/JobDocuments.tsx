@@ -29,7 +29,7 @@ export function JobPosting({mode,avatar,onClose,backLabel='返回聊天',enhance
    <div className="job-posting-terms">
     <section>
      <h3><CalendarClock size={17} aria-hidden="true"/>工作安排</h3>
-     <dl><div><dt>每周时长</dt><dd>约 6 小时</dd></div><div><dt>工作时段</dt><dd>{enhanced?jobTerms.schedule:guided?'协商确定':'入职后确认'}</dd></div></dl>
+     <dl><div><dt>每周时长</dt><dd>约 6 小时</dd></div><div><dt>{enhanced?'初始工作时段':'工作时段'}</dt><dd>{enhanced?jobTerms.schedule:guided?'协商确定':'入职后确认'}</dd></div></dl>
     </section>
     <section>
      <h3><Wallet size={17} aria-hidden="true"/>报酬与结算</h3>

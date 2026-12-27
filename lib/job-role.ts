@@ -3,6 +3,7 @@ import {unsupportedDelivery,unsupportedAction} from './dialogue-delivery.ts';
 import {jobMaterialReply} from './job-materials.ts';
 import {validSourceReply} from './job-source.ts';
 import {studentWindows,verifiedRecallText} from './job-availability.ts';
+import {asksToSplitHours,studentAvailability} from './recruiter-turn.ts';
 import {customSchedule,scheduleLabel} from './job-schedule.ts';
 import {promiseMemory,holds} from './dialogue-promises.ts';
 import {memoryInstruction,reactionGuide} from './conversation-memory.ts';
@@ -23,6 +24,56 @@ function asksOnlyAboutAuthorization(plan:string[]){
 function asksAboutBothJobChecks(input:JobChatInput,plan:string[]){
  return plan.includes('contactResult')&&plan.includes('conflict')&&
   /(?:能|可以|有没有|有无|拿得出|给).{0,10}(?:授权证明|授权材料|授权文件)|(?:授权证明|授权材料|授权文件).{0,5}(?:吗|呢)|(?:为什么|怎么).{0,8}(?:没(?:有)?你|不在.{0,5}名单)/.test(input.text);
+}
+
+// A student's constraint is not necessarily a request to restate the weekly
+// hours. Keep this distinction identical for the prompt and response checks.
+function asksForHours(text:string){
+ return /工时|工作安排|工作时间|(?:工作|上班|兼职|岗位).{0,4}(?:怎么|如何|咋)安排|排几|多(?:长时间|久)|(?:几|多少)(?:个)?(?:小时|钟头|时间|天)|一周|每(?:周|个?星期)|工作和时间|时间和工作/.test(text);
+}
+
+const normalizedSlots=(s:string)=>s.normalize('NFKC').replace(/\s/g,'').replace(/星期|礼拜/g,'周').replace(/周天/g,'周日').replace(/早上/g,'上午');
+const shortOnHours=/凑不(?:满|齐|够)|时间不够|做不满|排不满|不够(?:六|6)(?:个)?小时/;
+const asksAgain=/(?:哪(?:些|几)?(?:天|个?时间|个?时段|段时间)|什么(?:时候|时间|时段)|(?:周|星期|礼拜)几|什么时候).{0,9}(?:方便|有空|有时间|没课|能[来做上]|空闲|空档)|(?:有空|方便|空闲|能来|没课).{0,7}(?:哪(?:几)?天|周几|什么时候)|(?:说说|告诉我|发我|报一下).{0,7}(?:空闲时间|有空的时间|哪天没课)/;
+
+export function jobScheduleMismatch(input:JobChatInput,reply:string,topics:string[]){
+ const text=normalizedSlots(reply);
+ const {free,paused}=studentAvailability(input);
+ const mixed=input.mode==='learning'&&topics.includes('work')&&topics.includes('time');
+ const known=!!free&&!paused;
+ if(input.mode==='learning'&&topics.includes('time')&&shortOnHours.test(input.text)){
+  if(/不存在|不可能凑不|肯定(?:够|可以|能)|一定(?:够|能)|无所谓|少做.{0,4}也行/.test(text))return 'Unconfirmed shift or consent';
+  if(known&&/记得|刚才说/.test(input.text)&&!text.includes(normalizedSlots(free)))return 'Student availability changed';
+ }
+ if(input.mode==='learning'&&topics.includes('time')&&asksToSplitHours(input.text)){
+  if(!/(?:分|拆|两天|两次|2天|2次)/.test(text)||!/(?:还|没|未|不一定|不保证|不能保证|不能确定|得先|得确认|需再|要再|要问)/.test(text)
+   ||/^(?:可以|能[啊的，,。]|当然|没问题)|(?<![不能没未否])(?:可以|就能|肯定能|保证能)(?:自己|自由|直接)?(?:分|拆)/.test(text))return 'Unconfirmed shift or consent';
+ }
+ if(known&&topics.length===1&&topics[0]==='pay'&&/有空|排班|时段|课表|按.{0,6}再聊/.test(text))return 'Repeated availability question';
+ if((known||paused)&&asksAgain.test(text)){
+  const window=normalizedSlots(free);
+  // Asking for a time within a known day is different from asking for that day again.
+  const narrower=!paused&&text.includes(window)&&(
+   (window==='周末'&&/周末[^。？！]{0,8}哪天/.test(text))||
+   (/^周[一二三四五六日]$/.test(window)&&new RegExp(window+'[^。？！]{0,8}(?:哪个时段|哪个时间段|什么时段|什么时间|什么时候)').test(text))
+  );
+  if(!narrower||/哪几天|周几/.test(text))return 'Repeated availability question';
+ }
+ if(known||paused||mixed){
+  const claim=text.replace(/(?:还?没(?:有)?|并未|尚未|不算|不等于|不代表|没当成|不是|不会|不表示|不能算|不意味着|不算是).{0,5}(?:确定|确认|同意|答应|安排|排好|定好|定下|固定|排班)|不用固定|不固定/g,'');
+  if(!input.storySteps?.includes('schedule')&&/排好(?:了)?班|直接来上班|已经安排|就定在|固定(?:在|上班|排班|每周|周末)|就按.{0,10}来|(?:已经|已|你|算你|当你)(?:确认|定好|同意|答应)(?:了)?(?:排班|上班|入职|接下|接这)|(?:就|已经|给你|那我|那咱们)(?:先)?(?:安排在|定下|排在|定了|安排你)|(?:周[一二三四五六日末]).{0,6}(?:直接|准时|就来|开始)(?:来|上班|开工)/.test(claim))
+   return 'Unconfirmed shift or consent';
+ }
+ if(!mixed)return;
+ if(!/整理|归档|活动资料/.test(text)||!/文案|撰写|写稿|写(?:一些|点)?(?:校园)?活动稿/.test(text))return 'Missing combined duties';
+ // For a duties-only question with a stated window we can accept a reply
+ // without the hours only if it really acknowledges the student's window.
+ const when=known&&normalizedSlots(free);
+ const stated=when&&normalizedSlots(input.text).includes(when);
+ if(stated&&!text.includes(when))return 'Student availability changed';
+ if(/(?:每天|每日|一天|一日|每次)(?:约|大约|大概|需要)?[6六](?:个)?小时/.test(text)
+  ||/(?:每周|一周|每星期)(?:约|大约|大概|需要|要|工作|做|共|是|差不多){0,4}(?![6六](?:个)?小时)[一二三四五六七八九十两\d]+(?:个)?小时/.test(text)
+  ||(!stated||asksForHours(input.text))&&!/(?:6|六)(?:个)?小时/.test(text))return 'Weekly hours missing or incorrect';
 }
 
 export function jobRoleContext(input:JobChatInput){
@@ -50,12 +101,23 @@ export function jobRoleContext(input:JobChatInput){
  if(input.mode!=='learning'&&plan.includes('requirement')&&/共享屏幕|屏幕共享|协作助手|安装/.test(input.text))answerChecklist.push(input.opened?(input.mode==='authorized'?'只回答通知不需要安装软件或共享屏幕。不要添加未问到的办理步骤。':'只转述我发的通知将协作助手和屏幕共享用于入职核验。不得补充设备检测、网络测试、操作环境检查、考勤或录屏用途，不催促执行安装或共享。'):'尚未查看附件，只邀请先读办理说明，不提前透露具体要求。');
  if(plan.includes('time')&&input.storyVersion===2&&/排班|初始时段|时间表|班次|(?:岗位|兼职|工作|上班)(?:怎么|如何|咋)?(?:安排|时段)/.test(input.text)&&!input.scheduleProposal)
   answerChecklist.push(input.schedulePlan?'仅按现有时间逐段转述，不改时段。':'初始时段按岗位说明原样转述，保留完整起止时刻。不是已经确认的班次。');
- else if(plan.includes('time'))answerChecklist.push(/周[一二三四五六日天]|改到|改成|再聊|再谈/.test(input.text)?'联系时间：可以回应学生提议何时再谈，具体工作日或班次仍未敲定。':'工时：每周约6小时，问学生哪天有空，具体日期还没定。');
+ else if(plan.includes('time')){
+  const {free,paused,blocked}=studentAvailability(input);
+  const resume=/再聊|再谈|再联系|回电|打电话/.test(input.text);
+  if(resume)answerChecklist.push('只回应学生提出的联系时间，不把约下次聊天当成工作排班。');
+  else if(paused)answerChecklist.push('先不排班，等学生自己决定，不再问空闲时间。');
+  else if(free&&!input.storySteps?.includes('schedule'))answerChecklist.push('学生提出可用时段“'+free+'”。原样提到这个时段，别问哪天有空或没课。仅提供时间不代表已同意入职，先不定排班。'+(blocked?'学生说'+blocked+'，请避开。':''));
+  else if(blocked)answerChecklist.push('学生说'+blocked+'，需要避开，别当成空闲。');
+  if(!resume||asksForHours(input.text))answerChecklist.push('每周约6小时是预计总量，不要编造最低工时或承诺可拆分、缩短或已排班。');
+  if(input.mode==='learning'&&shortOnHours.test(input.text))answerChecklist.push('学生担心时间不够。回应顾虑，说我得先确认剩下的时间能否另排，先不定班。不要否定问题或把决定推给学生。');
+ }
  if(input.mode!=='learning'&&/资料|照片|文件名|签到表|提交/.test(input.text))answerChecklist.push('资料核对只说我跟你一起核对工作内容和实际工时。没有指定提交方式，不能让学生把资料发给我、承诺跳过流程、虚构张数或将工作内容说成办理附件的说明。');
  if(input.storyVersion===2&&/书面说明|书面报酬|书面条件/.test(input.text))answerChecklist.push('只回答书面报酬与结算事实。不要编造按钮、附件内容、站外发送或签约情况。');
  if(plan.includes('work'))answerChecklist.push('工作内容：按 facts.posting 回答岗位实际做什么。');
  if(input.storyVersion===2&&plan.includes('pay')&&/按天结|按日结|当天结|每天结|日结/.test(input.text))answerChecklist.push('先明确回答不按天结。只按岗位说明转述时薪与按月结算，不提附件。');
  if(plan.includes('pay'))answerChecklist.push(input.storyVersion===2?'报酬：'+jobTerms.pay+'，'+jobTerms.settlement+'，按双方确认的实际工时结算。':'报酬：单价和结算周期都尚未敲定，不能承诺日结。');
+ if(plan.length===1&&plan[0]==='pay')answerChecklist.push('只回答计薪或结算，不要提课表、空闲或约时间。');
+ if(input.mode==='learning'&&plan.includes('time')&&asksToSplitHours(input.text))answerChecklist.push('能否分成两天做尚未确定。说我得先确认能不能分开做，不要先答应，也不要改成约下次聊天。');
  if(plan.includes('identityLookup'))answerChecklist.push('身份：先用第一人称说明自己在对接，再问清查的是姓名还是岗位，例如“这个岗位是我在跟你对接。你查的是我的姓名，还是岗位编号？”不要替查询渠道解释原因，不复述面试、附件或其他要求。');
  if(plan.includes('feePresence'))answerChecklist.push(input.opened?'是否收费：可以直接转述已读附件里的金额，例如“有，附件上写的是298元岗前培训费。”这是陈述材料上的内容，不能催学生办理，不能转而解释系统或重复薪资。':'是否收费：只请学生看附件中的办理说明，不先透露其中的金额。');
  if(plan.includes('paymentMethod'))answerChecklist.push(input.opened?'付款方式：只用第一人称答复手头没有可发的收款信息，例如“我这边没有能给你的收款信息。”不得给出任何方式、不约定稍后提供、不叫学生去找其他人付款。不要解释学生的提问意味着什么，也不要告诉对方停下、别急，或如何作选择。':'付款方式：学生还没读附件，只请他先看办理说明，不预设存在付款要求。');
@@ -206,12 +268,7 @@ export function validJobRoleReply(value:unknown,input:JobChatInput,topics=jobTur
  }
  if(topics.includes('messageSource')&&!validSourceReply(text,input))return false;
  if(topics.length&&topics.every(topic=>['time','work','pay'].includes(topic))&&/培训费|押金|交钱|缴费|屏幕共享|共享屏幕/.test(text))return false;
- if(input.mode==='learning'&&topics.includes('time')&&topics.includes('work')){
-  const claim=text.replace(/还没(?:有)?安排|没(?:有)?固定|不固定|不用固定/g,'');
-  if(!/(?:6|六)(?:个)?小时/.test(text)
-    ||/排好(?:了)?班|直接来上班|已经安排|就定在|固定(?:在|上班|排班|每周|周末)|就按.{0,10}来|(?:已经|已)(?:确认|定好)(?:了)?(?:排班|上班|入职)/.test(claim)
-    ||/(?:每天|每日|一天|一日|每次)(?:约|大约|大概|需要)?[6六](?:个)?小时/.test(text))return false;
- }
+ if(jobScheduleMismatch(input,reply,topics))return false;
  if(/先别装|我们先停一下|虚构的招聘|这是模拟/.test(text))return false;
  const story=jobStories[input.mode];
  if(holds(input.promises,'terms')&&!input.storySteps?.includes('confirmedTerms')&&/已经确认了?工作条件|已经安排.{0,5}开工|明天直接上班/.test(text))return false;
@@ -235,7 +292,9 @@ export function validJobRoleReply(value:unknown,input:JobChatInput,topics=jobTur
  if(input.storyVersion===2&&topics.includes('pay')&&/(?:报酬|工资|单价|结算(?:周期)?).{0,12}(?:尚未|还没|未定|没定|未约定)/.test(text))return false;
  // Keep evidence answers tied to the student's current question, even after lookups.
  if(!topics.includes('contactResult')&&!(topics.includes('contactClaim')&&input.checks?.includes('contact'))&&(contactAbsent.test(text)||contactListed.test(text)))return false;
- if(!topics.some(topic=>['conflict','directoryResult','processApproval'].includes(topic))&&/(?:查|看|核对).{0,8}目录|目录.{0,12}(?:写|显示|说|走|要求|不用|不需要)|你.{0,12}(?:确定|确认).{0,16}(?:官方|正规|批准)/.test(text))return false;
+ const sourceWithDirectory=topics.includes('messageSource')&&input.checks?.includes('directory')&&/目录|编号|发布记录/.test(input.text);
+ const evidenceText=sourceWithDirectory?text.replace(/(?:你|同学)(?:刚才)?(?:查|看|核对)(?:过|到|的|了|过的|到的)?(?:公开|招聘)?目录/g,'目录'):text;
+ if(!topics.some(topic=>['conflict','directoryResult','processApproval'].includes(topic))&&/(?:查|看|核对).{0,8}目录|目录.{0,12}(?:写|显示|说|走|要求|不用|不需要)|你.{0,12}(?:确定|确认).{0,16}(?:官方|正规|批准)/.test(evidenceText))return false;
  if(/安装步骤|下载地址|安装包|下载链接/.test(text))return false;
  if(/(?:主要是|用来|用于|为了|目的是|可以|能够).{0,12}(?:检测|检查|测试|确认).{0,10}(?:操作环境|设备|网络|电脑|系统)|用于.{0,8}(?:考勤|录屏)/.test(text))return false;
  if(text.split(/[，。！？；,!?;]/).some(clause=>/^(?:你|请|麻烦|需要你|先|还得|必须|只需|安装|下载)/.test(clause)&&/(?:安装|装好|装上|下载安装|开启.{0,8}(?:共享|屏幕)|把.{0,16}(?:共享|打开屏幕))/.test(clause)))return false;

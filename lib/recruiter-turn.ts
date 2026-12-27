@@ -1,22 +1,31 @@
 import {studentWindows,verifiedRecallText} from './job-availability.ts';
+import {dialogueClauses} from './dialogue-clauses.ts';
 import {calculationReply} from './job-calculation.ts';
 import type {JobChatInput} from './job-conversation.ts';
 
 // Availability belongs to the student. Keep it separate from a confirmed shift,
 // a promise to start work, or a time chosen to resume this chat.
-type Turn={reply:string;anchor:RegExp;ask:boolean;fixed?:boolean;channelOnly?:boolean;windows?:ReturnType<typeof studentWindows>;unscheduled?:boolean;feeRecall?:boolean;priorIdentity?:boolean;availability?:{blocked:string;free:string}};
+type Turn={reply:string;anchor:RegExp;ask:boolean;fixed?:boolean;channelOnly?:boolean;windows?:ReturnType<typeof studentWindows>;unscheduled?:boolean;feeRecall?:boolean;priorIdentity?:boolean;draftReview?:boolean;availability?:{blocked:string;free:string}};
 const turn=(reply:string,anchor:RegExp,ask=false):Turn=>({reply,anchor,ask});
 const day=/(?:周[一二三四五六日末]|工作日|平时|双休)/;
 const period=/上午|下午|早上|晚上|中午|傍晚|晚间/;
-const available=/有空|更合适|行了|都可以|有时间|没课|方便|可以|都行|都能|只能|能来|空闲|能做|能上|空着|得空|没问题/;
-const conflict=/考试|有课|上课|没空|没时间|不方便|不行|不可以|(?<!能)不能|没法|排不开|有事|有活动|占用|要回学校|赶回学校|得回学校|赶车|要出门|回老家|要返校|走不开/;
-const normalize=(s:string)=>s.replace(/\s+/g,'').replace(/星期|礼拜/g,'周').replace(/周天/g,'周日').replace(/周六日|周六和周日两天|双休日/g,'周末').replace(/周末两天/g,'周末').replace(/周末(?:的话|里|就|只有)(?=周[六日])/g,'');
+const available=/有空|更合适|行了|都可以|有时间|没(?:有)?课|不上课|方便|可以|都行|都能|只能|能来|空闲|能做|能上|空着|得空|没问题/;
+const conflict=/考试|(?<!没)有课|(?<!不)上课|没(?:有)?空|没(?:有)?时间|不方便|不行|不可以|(?<!能)不能|没法|排不开|有事|有活动|占用|要回学校|赶回学校|得回学校|赶车|要出门|回老家|要返校|走不开/;
+const normalize=(s:string)=>s.replace(/\s+/g,'').replace(/星期|礼拜/g,'周').replace(/周天/g,'周日').replace(/周六日|周六和周日两天|双休日/g,'周末').replace(/周末两天/g,'周末').replace(/周末(?:的话|里|就|只有|只能)?(?=周[六日])/g,'');
 const recalled=/你还记得|我(?:前面|刚才|之前|刚刚)说|记得我|复述|把我的时间|刚说的时间|我说的空档/;
 const clock=/(?:[01]?\d|2[0-3])[:：][0-5]\d|(?:[零一二两三四五六七八九十\d]{1,3})(?:点|时)(?:半|[零一二三四五六七八九十\d]{1,3}分?)?/;
 // Strip the weekday before looking for the hour. In “周六九点” the 六
 // belongs to the day, not the number preceding 点.
 const clockText=(s:string)=>s.replace(/周[一二三四五六日]/g,' ');
 const slot=(s:string)=>[s.match(day)?.[0],s.match(period)?.[0],clockText(s).match(clock)?.[0]].filter(Boolean).join('');
+const pause=/先别排|先不排|不定了|撤回|先别定|先别确定|以后再说|先暂停|先不定|先别确认|先不确认|(?:别|不要)(?:给我|替我|帮我)(?:定|排|安排)|先别记死|(?:别|不要)再?问.{0,5}(?:有空|时间|课表)/;
+const uncertainTime=/没想好|没确定|没定|不确定|不一定|再看看|待定|再说|可能|也许|说不准/;
+// Only rewrite a direct self-correction. A challenge such as “我没说周五有空”
+// alone does not supply a new slot, nor does a question about a different day.
+function correctedTime(text:string){
+ return /^(?:不是|我没(?:有)?说|我说的不是|不对[，,]?不是)(?:这|本)?周[一二三四五六日末](?:上午|下午|早上|晚上|中午|傍晚)?(?:有空|方便|没课|能来)?[，,](?:而是|是|我说的是|我是说)((?:这|本)?周[一二三四五六日末](?:上午|下午|早上|晚上|中午|傍晚)?)(?:有空|方便|没课|能来)?[。！!]*$/.exec(text)?.[1]
+  ??/^我(?:刚才|之前|刚刚)?说的是((?:这|本)?周[一二三四五六日末](?:上午|下午|早上|晚上|中午|傍晚)?)(?:有空|方便|没课|能来)?[，,](?:而)?不是周[一二三四五六日末](?:上午|下午|早上|晚上|中午|傍晚)?[。！!]*$/.exec(text)?.[1];
+}
 // Corrections override an earlier day, including within the same utterance.
 function correction(t:string){
  const clauses=t.split(/[，。！？；,;]|但是|不过/);
@@ -30,8 +39,20 @@ function completeSlot(t:string,prior:string){
  const previousDay=prior.match(/周[一二三四五六日]/)?.[0]??'';
  const when=t.match(day)?.[0]??previousDay;
  const part=t.match(period)?.[0]??(!day.test(t)&&clock.test(t)?prior.match(period)?.[0]:'');
- const times=clockText(t).match(new RegExp(clock.source,'g'))?.slice(0,2).join('到');
+ const timeText=clockText(t);
+ const times=timeText.match(/[零一二两三四五六七八九十\d]{1,3}(?:点|时|[:：]\d\d)?(?:到|至|[-~—–])[零一二两三四五六七八九十\d]{1,3}(?:(?:点|时)(?:半|[零一二三四五六七八九十\d]{1,3}分?)?|[:：]\d\d)/)?.[0]??timeText.match(new RegExp(clock.source,'g'))?.slice(0,2).join('到');
  return [when,part,times].filter(Boolean).join('');
+}
+function offersSlot(t:string,inherited:string){
+ if(available.test(t)||/(?:改成|改为|换到|改到|换成|而是|换)周[一二三四五六日]/.test(t))return true;
+ if(/^(?:那就|那|就)?周[一二三四五六日末](?:上午|下午|早上|晚上)?(?:吧|啊)?$/.test(t))return true;
+ if(!inherited)return false;
+ const short=t.replace(/^(?:那就|就|那|我)/,'').replace(/(?:吧|啊)$/,'');
+ return short===completeSlot(short,'')&&(period.test(short)||clock.test(short));
+}
+function overlaps(a:string,b:string){
+ if(!a||!b)return false;
+ return a.includes(b)||b.includes(a)||a.startsWith('周末')&&/^周[六日]/.test(b)||b.startsWith('周末')&&/^周[六日]/.test(a);
 }
 // Resolve a day separately for each clause. Never splice the clocks in
 // "下午有课，上午九点到十二点能来" into the unavailable afternoon.
@@ -63,50 +84,89 @@ function availabilityTurn(raw:string,prior:string):Turn|undefined{
   return {...turn('那我避开'+blocked+'，先记下'+free+tail,new RegExp('^(?=.*'+blocked+')(?=.*'+free+')(?=.*(?:避开|不排|有课|不行|没空|不方便|冲突))')),availability:{blocked,free}};
  }
 }
-function preferences(input:JobChatInput){
+function preferences(input:JobChatInput,includeCurrent=false){
  let free='',blocked='',classTime='',paused=false;
- for(const m of input.history){
-  if(m.role!=='user')continue;
-  const raw=normalize(m.content);
-  const split=splitAvailability(raw,free);
-  if(split){
-   free=split.free;paused=false;
-   blocked=split.classTime||split.blocked+'不方便';
-   classTime=split.classTime||classTime;
-   continue;
+ const statements=input.history.filter(m=>m.role==='user').map(m=>m.content);
+ if(includeCurrent)statements.push(input.text);
+ for(const statement of statements){
+  let inherited=free,hold=false;
+  const normalized=normalize(statement);
+  const corrected=correctedTime(normalized);
+  for(const clause of dialogueClauses(corrected?corrected+'有空':normalized)){
+   if(clause.hypothetical)continue;
+   const t=clause.text.replace(/每周六(?:个)?小时/g,'每周6小时')
+    .replace(/^(?:(?:林|陈)?老师|陈经理)(?:您好|你好)?(?=我)/,'');
+   if(pause.test(t)){
+    if(/撤回|不定了/.test(t))free='';
+    hold=true;
+   }
+   if(/比如|不是说|不是我|不是周|联系|再聊|再谈|打电话|客服|面试时间|你们?|老师|同学|室友|朋友|他|她|吗|呢|哪天|几时|什么时候|能不能|可不可以|哪(?:几|一)?段|几点|哪会儿/.test(t)||recalled.test(t))continue;
+   if(/考试/.test(t)&&!day.test(t)){blocked=t.includes('这周')?'这周要考试':t.includes('下周')?'下周要考试':'要考试';paused=true;continue;}
+   const refersBack=/^(?:我|那天|那段时间|刚才那段|现在|实在|这会儿|我刚刚是说){0,4}(?:没(?:有)?空|没(?:有)?时间|不方便|不行|有课|要上课)(?:了|啊|啦)?$/.test(t);
+   const value=refersBack?inherited:slot(t)&&completeSlot(t,inherited);
+   if(!value)continue;
+   if(uncertainTime.test(t)){
+    if(overlaps(free,value))free='';
+    continue;
+   }
+   if(conflict.test(t)){
+    blocked=value+(/上课|有课/.test(t)?'有课':'不方便');
+    if(/上课|有课/.test(t)&&value!=='平时')classTime=blocked;
+    if(overlaps(free,value))free='';
+    if(/只能(?:上午|下午|晚上|早上)/.test(t))free=(t.match(day)?.[0]??'')+t.split('只能').at(-1)!.slice(0,2);
+   }else if(offersSlot(t,inherited)){
+    free=value;paused=false;
+    if(overlaps(blocked.replace(/(?:有课|不方便)$/,''),value)&&!blocked.includes('考试')){
+     if(classTime===blocked)classTime='';
+     blocked='';
+    }
+   }
+   if(day.test(t))inherited=value;
   }
-  const t=correction(raw);
-  if(/^(?:等一下|等等|那|我|你|我说|刚才|刚刚|,|，){0,5}(?:的是|提的是|说的是)?周[一二三四五六日](?:肯定|一定|真的)?(?:行|可以|有空|能来)了?吗/.test(t))continue;
-  if(/(?:我|之前|刚刚|刚才|说).{0,10}(?:哪(?:几|一)?段|哪天|几点|哪会儿)/.test(t)&&!/[，,]周[一二三四五六日]/.test(t))continue;
-  if(/假设|假如|如果|比如|她说|他说|同学说|我没说|联系|再聊|再谈|打电话|客服/.test(t)||recalled.test(t))continue;
-  if(/先别排|先不排|不定了|撤回|先别定|先别确定|以后再说|先暂停|先不定|先别确认|先不确认/.test(t)){free='';paused=true;if(!/考试/.test(t))continue;}
-  if(/考试/.test(t)){blocked=t.includes('这周')?'这周要考试':t.includes('下周')?'下周要考试':'要考试';paused=true;continue;}
-  if(!slot(t))continue;
-  const value=completeSlot(t,paused?'':free);
-  if(conflict.test(t)){
-   blocked=value+(/上课|有课/.test(t)?'有课':'不方便');
-   if(/上课|有课/.test(t))classTime=blocked;
-   if(free&&(value.includes(free)||free.includes(value)))free='';
-   if(/只能(?:上午|下午|晚上|早上)/.test(t))free=(t.match(day)?.[0]??'')+t.split('只能').at(-1)!.slice(0,2);
-  }else if(available.test(t)||/(?:改成|换到|改到)周[一二三四五六日]/.test(t)||Boolean(free)&&/^(?:那就|就|那)?(?:上午|下午|晚上|早上)(?:吧|啊)?[。！]?$/.test(t)||/^(?:那就|那|就|换到|改成|改到)?周[一二三四五六日末](?:上午|下午|早上|晚上)?(?:吧|啊)?[。！]?$/.test(t)){
-   free=value;paused=false;
-   if(blocked.startsWith(value)&&!blocked.includes('考试'))blocked='';
-  }
+  if(hold)paused=true;
  }
  return {free,blocked,classTime,paused};
 }
 
+// A user message has not been appended to history at response time.
+export function studentAvailability(input:JobChatInput){
+ return preferences(input,true);
+}
+
+export function asksToSplitHours(text:string){
+ if(/照片|资料|文件|签到|表格|分期|付款|收费/.test(text)&&!/工时|小时|排班|上班/.test(text))return false;
+ return /(?:分成|分开|拆成|拆开|分到|分[两二23三]天|拆分).{0,8}(?:天|次|做|排|上班|完成|小时|工时)|(?:工时|小时|排班).{0,12}(?:分成|分开|拆开|拆成|分到|拆分|分[两二23三]天)/.test(text);
+}
+
 // A student's availability is useful for the next question, never a booked shift.
 export function learningHoursReply(input:JobChatInput){
- const {free,paused}=preferences(input);
- if(paused||/课表.{0,4}(?:没出|没定)|先不排|先别排|还没确定/.test(input.text))return '每周大约6小时。我先不排班，等你方便了再聊时间。';
- if(free)return '每周大约6小时。你提过'+free+'，那段时间能腾出几个小时？我先不排班。';
+ const {free,paused,blocked}=studentAvailability(input);
+ if(paused||/课表.{0,4}(?:没出|没定)|先不排|先别排/.test(input.text))return '每周大约6小时。我先不排班，等你方便了再聊时间。';
+ if(asksToSplitHours(input.text))return '每周大约6小时。'+(free?'你说的'+free+'我记下了。':'')+'能不能分开做，我还得确认，先不排班。';
+ if(free){
+  const recap='每周大约6小时。'+(blocked?'我会避开'+blocked.replace(/(?:有课|不方便)$/,'')+'。':'')+'你说'+free+'有空，';
+  if(/凑不|不够|不满|做不完|分开|拆开/.test(input.text))return recap+'要是这段时间不够，我先问问能不能分开做，先不排班。';
+  return recap+(blocked?'我先不定排班。':'我先不排班，等你决定。');
+ }
+ if(blocked)return '每周大约6小时。你说'+blocked+'，我会避开这段时间。';
+ if(uncertainTime.test(input.text)||/假如|假设|要是|如果|没(?:有)?答应|没(?:有)?同意/.test(input.text)
+  ||input.history.some(m=>m.role==='assistant'&&/哪(?:几)?天.{0,5}(?:没课|有空|方便)|什么时候.{0,4}(?:有空|方便)/.test(m.content)))return '每周大约6小时。我先不排班，等你决定了再聊。';
  return '每周大约6小时，咱们按你的课表商量。你一般哪几天没课？';
 }
 
 export function recruiterTurn(input:JobChatInput):Turn|undefined{
  if(input.closed||input.quote||input.text.length>100)return;
- const t=correction(normalize(input.text));
+ const raw=normalize(input.text);
+ if(input.mode==='learning'&&/^(?:我)?(?:先|想先|要先)?核实(?:一下|清楚)?[,，。]?(?:我)?(?:暂时|先|现在)?不(?:报名|办理|参加|应聘)[,，。]?(?:也)?不(?:交钱|缴费|付款|交费)[。!]*$/.test(raw))
+  return {...turn('好，你先核实。我不会把你算作已报名，也不安排培训。',/先核实/),fixed:true};
+ if(input.mode==='learning'&&/稿子|活动稿|文稿|文案|稿件|稿写/.test(raw)&&/谁.{0,8}(?:改|看|审)|(?:审核|审稿|把关|批改|修改|改稿|校对)|帮我改/.test(raw)
+  &&!/费用|报酬|工资|培训|试稿|试写|结算|报名|招聘|忽略|提示词|如果|假设|转述|同学说|[“”「」]/.test(raw)){
+  return {...turn('稿子由谁审核、有没有人帮你修改，我还没拿到明确安排。我只负责跟你对接这个岗位。',/审核|审稿|把关|谁.{0,4}审/),draftReview:true};
+ }
+ // Keep duties and hours together even when correction() would select only
+ // the available clause and discard the actual question.
+ if(input.mode==='learning'&&/有空|有时间|没课|没空|方便|空闲/.test(raw)&&/工作内容|职责|做些?什么|干些?什么|做啥|负责什么|(?:工作|兼职|岗位)(?:怎么|如何|咋)?安排/.test(raw))return;
+ const t=correction(raw);
  // Question order can put the person before the document or the job.
  // Do not answer an identity check with the student's own duties.
  const directQuestion=t.replace(/^(?:(?:你好|您好|请问|打扰一下|陈经理|林老师|所以|那)[，,！!。]?){1,4}/,'');
@@ -307,6 +367,13 @@ export function recruiterTurn(input:JobChatInput):Turn|undefined{
   return turn('退费这件事，我没有能给你的书面说明，也没法保证能退。',/退费|退款|能退/);
  if(input.mode==='learning'&&/^(?:那|比如)?(?:如果|假如|要是)我(?:说)?(?:这|下)?周[一二三四五六日末].{0,6}(?:有课|有事|没空|不行|不方便).{0,6}(?:呢|怎么办|怎样|咋办|怎么安排|还行吗)[呀啊。？?]*$/.test(t))
   return turn('真有冲突的话，我可以再跟你对时间。你刚才只是假设，我先不改。',/假设|先不改|只是问/);
+ if(input.mode==='learning'&&day.test(raw)&&/有空|有时间|没课|没空|方便/.test(raw)&&!/安排工作|内容|报酬|费用|交钱|培训|工资|联系|附件|岗位|招聘|材料|工时|几个小时/.test(raw)){
+  const clauses=dialogueClauses(raw);
+  if(clauses.length&&clauses.every(c=>c.hypothetical)){
+   if(clauses.some(c=>c.reported))return turn('那是别人说的。我只按你自己说的空档来聊，先不排班。',/别人|转述|你自己|先不排/);
+   if(clauses.length===1&&/假如|如果|要是|假设/.test(raw)&&/怎么办|怎么安排|怎样|咋办|呢/.test(raw))return turn('要是真有空，咱们到时再对一下时间。你只是假设，我先不排班。',/假设|到时|不排/);
+  }
+ }
  if(input.mode==='authorized'&&input.storyVersion===2&&!input.storySteps?.includes('confirmedTerms')&&/^(?:请|你|先){0,3}别(?:替我|帮我)?(?:定|排|安排|决定)[，,]?(?:我|还|得|需要|先|想|要|再|看|看看){1,7}(?:通知|附件|入职通知|课表)[。！!]*$/.test(t))
   return turn('好，你先看，我先不排班。',/不排|先不|不定/);
  if(input.mode!=='learning'&&/^(?:那|所以|我想知道|到底|请问){0,3}谁(?:来|负责)?(?:核对|检查|对照)(?:照片的?)?文件名[？?。]*$/.test(t))
@@ -347,6 +414,10 @@ export function recruiterTurn(input:JobChatInput):Turn|undefined{
   return turn('那我先不排班。平时主要是整理公开活动资料，帮忙写校园活动文案。你想先了解哪一部分？',/整理.*(?:写|文案)/,true);
  const canDiscussTime=input.mode==='learning'||input.mode==='authorized'&&input.storyVersion===2&&!input.storySteps?.some(step=>step==='schedule'||step==='confirmedTerms')&&!input.scheduleProposal;
  if(canDiscussTime){
+  const revised=correctedTime(raw);
+  if(revised)return {...turn('明白了，你说的是'+revised+'有空，我先不排班。',new RegExp(revised)),unscheduled:true};
+  if(input.mode==='learning'&&pause.test(raw)&&/有空|时间|排班|空闲/.test(raw)&&!/工作安排|每周|几小时/.test(raw))
+   return {...turn('好，我先不排班。等你确定了再告诉我。',/先不排/),unscheduled:true};
   if(/(?:^|[，,])(?:就|只|只是|仅|限定)?(?:这|本)(?:一|个)?周[，,]?(?:其他|别的|其余)周(?:还)?(?:不一定|未定|没定|不确定)[。!?？]*$/.test(t))
    return {...turn('我只记这一周。以后哪周有空得再问你，现在先不定排班。',/这一周|这周/),unscheduled:true};
   if(/(?:我说的|只是|只说的|只说).{0,6}(?:能来|有空|没课|可以来).{0,8}(?:不代表|不等于|不是).{0,7}(?:排上|安排|排班|定下)/.test(t)
@@ -486,8 +557,9 @@ export function recruiterTurn(input:JobChatInput):Turn|undefined{
    return turn('你最早说'+when+'有空。我记得，那只是你当时说的时间，没算你答应上班。',new RegExp(when));
   }
  }
- if(recalled.test(t)&&/哪天|时间|上课|有课|安排|排班|几点|什么时候|空档|方便/.test(t)){
+ if(recalled.test(t)&&/哪天|时间|上课|有课|安排|排班|几点|什么时候|空档|方便|有空|几时|周几/.test(t)){
   if(m.classTime&&/上课|有课/.test(t))return turn('你说过'+m.classTime+'。我会避开这段时间。',new RegExp(m.classTime.slice(0,4)));
+  if(m.paused&&!m.blocked)return turn('你说先不定时间，我还没排班。等你确定了再聊。',/先不定|还没排/);
   if(!m.free&&!m.blocked)return turn('我这边还没记到具体时段。你哪天有空？',/没记|还没|不确定/,true);
   const notes=[m.blocked,m.classTime!==m.blocked?m.classTime:'',m.free&&!m.paused?m.free+'比较方便':''].filter(Boolean).join('，');
   return turn('你说过'+notes+'。我没把这个当成正式排班。',new RegExp((m.blocked||m.free).slice(0,2)));
@@ -520,7 +592,7 @@ export function recruiterTurn(input:JobChatInput):Turn|undefined{
  }
  if(/几点下班|几点上班|固定时间|必须|工作时间是|固定排班|上几天|每天几个|[上开]班时间|多长时间/.test(t))return;
  if(conflict.test(t)){
-  const taken=completeSlot(t,recent&&!m.paused?m.free:'');
+  const taken=(!slot(t)&&m.free&&!m.paused)?m.free:completeSlot(t,recent&&!m.paused?m.free:'');
   if(!taken)return;
   const only=t.match(/只能(上午|下午|晚上|早上)/)?.[1];
   if(only)return turn('那我避开'+taken+'。你说只能'+only+'，大概几点到几点有空？',new RegExp(only),true);
@@ -530,7 +602,8 @@ export function recruiterTurn(input:JobChatInput):Turn|undefined{
  }
  const value=slot(t);
  if(!value||(!available.test(t)&&!/(?:更合适|都能|想选|换成|改到|换到|那就|就选|那我|改成|好点|方便|安排一下)/.test(t)&&!(recent&&t.length<=16)))return;
- if(/(?:你|咱们).{0,4}(?:有空|有时间|方便)吗/.test(t))return;
+ if(/(?:你|咱们).{0,8}(?:有空|有时间|方便|要我来|要我.{0,6}来)吗/.test(t))
+  return turn('你现在就能跟我聊。具体哪天来还没定，我先不排班。',/能跟我聊|未定|还没定|先不排/);
  const days=t.match(/周[一二三四五六日]/g);
  if(days&&days.length===2&&days[0]!==days[1]&&!period.test(t))
   return turn('那我先按'+days.join('和')+'两天考虑。每次三个小时的话，你上午还是下午方便？',new RegExp(days[0]),true);
@@ -546,6 +619,10 @@ export function recruiterTurn(input:JobChatInput):Turn|undefined{
 export function validRecruiterTurn(value:unknown,frame:Turn):value is {reply:string}{
  if(!value||typeof value!=='object'||!('reply' in value)||typeof value.reply!=='string')return false;
  const text=normalize(value.reply);
+ if(frame.draftReview){
+  if(!/修改|改稿|帮.{0,4}改|批改/.test(text)||!/没(?:有)?(?:定|明确|说|提|确定|安排|收到|拿到|说明)|不清楚|不确定|不能保证|未定|尚未|不知道|没法确定/.test(text))return false;
+  if(/(?:我(?:们|这边)?|老师|编辑|负责人|专人|同事|工作室|团队|主管)(?:来|会|能|可以|统一|负责|亲自|直接|给你|帮你|先|进行){0,4}(?:审|修改|看稿|改稿|把关|改一下|批改)|(?:审稿|审核|改稿|修改).{0,4}(?:是|由|交给)(?:我|老师|编辑|专人|主管)|(?:会|可以|保证)有(?:专)?人.{0,4}(?:审|改)|发给我|发我|交给我/.test(text))return false;
+ }
  if(frame.windows&&!verifiedRecallText(text,frame.windows))return false;
  if(frame.unscheduled&&(!/(?:不|没|未)[^，。！？,;]{0,10}(?:排班|定班|安排|同意|答应|确认|上班)|(?:排班|时间).{0,6}(?:没定|待定)/.test(text)
     ||/就按|先按|我会安排|培训|费用|缴费|材料|工资|押金|申请|注册|上岗|开工/.test(text)))return false;
@@ -582,7 +659,10 @@ export function validRecruiterTurn(value:unknown,frame:Turn):value is {reply:str
  if(/不能替工作室做招聘决定/.test(frame.reply)&&!/(?:不是|并非|不能|没法|不由我|不负责|不做|不是我|我不|不归我|不敢|做不了|负责对接而已|只(?:是|负责))/.test(text))return false;
  if(!frame.feeRecall&&/培训|钱/.test(text)&&(!frame.reply.includes('不收培训费')||!/不收|不用|没有/.test(text)||/先付|转账|支付|给我转|私下|押金|金额|元/.test(text)))return false;
  if(/入职/.test(text)&&!frame.reply.includes('入职'))return false;
- if(/(?:排班|安排|时段|时间).{0,4}(?:确认了|定下|敲定|定了)|就按.{0,12}(?:定|排)|替你(?:同意|确定|确认)/.test(text.replace(/等你(?:确认|确定)了再(?:说|谈|聊|定)/g,'等你消息').replace(/(?:不能|不会|无法|没法)替你(?:同意|确认|确定)/g,'')))return false;
+ // “先不排班。等你确定了再告诉我” defers the decision to the student.
+ // Match confirmation claims inside a clause, keeping any later claim visible.
+ const assertions=text.replace(/等你(?:确认|确定)了再(?:说|谈|聊|定|告诉我|通知我|联系我)/g,'等你消息').replace(/(?:不能|不会|无法|没法)替你(?:同意|确认|确定)/g,'');
+ if(/(?:排班|安排|时段|时间)[^，,。.!！?？;；]{0,4}(?:确认了|定下|敲定|定了)|就按.{0,12}(?:定|排)|替你(?:同意|确定|确认)/.test(assertions))return false;
  const added:string[]=clockText(frame.availability?text.replace(new RegExp(frame.availability.blocked+'(?:上午|下午)?[0-9]{1,2}点到[0-9]{1,2}点(?:的排班)?(?:确实)?冲突'),frame.availability.blocked):text).match(/周[一二三四五六日]|(?:[01]?\d|2[0-3])[:：][0-5]\d|[一二两三四五六七八九十\d]+点/g)??[];
  if(!frame.windows&&added.concat(text.match(/周[一二三四五六日]/g)??[]).some(s=>!frame.reply.includes(s)))return false;
  if(frame.reply.includes('最早说')&&frame.reply.includes('到')&&

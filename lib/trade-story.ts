@@ -29,6 +29,10 @@ export function withTradeSupport(run:TradeRun):TradeRun{
 const missingPages=/(?:发现|确实|确认|的确|有|存在|还是|仍然|真的)(?:有)?缺页|(?:缺|少|掉|撕掉|丢)(?:了)?(?:整整)?[数几一二两三四五六七八九十\d]+(?:张|页)|第[一二两三四五六七八九十\d]+页(?:缺了|不见了|没了|不在了|找不到了)|(?:这本书|书|教材)缺页了/;
 const pagesIntact=/(?:没(?:有)?|并未|未|无)(?:发现|出现|确认)?(?:有)?缺页|(?:页码|书页|页数)(?:都)?(?:是)?(?:齐全|全了|完整|连续|对得上)|一页(?:都|也)?(?:不缺|没少|不少|没缺)/;
 const uncertainCondition=/吗|是不是|会不会|有没有|是否|怎么办|会怎样|要是|如果|可能|猜测|好像|不确定|没说|没(?:有)?确认|没(?:有)?发现|没(?:有)?核对|没(?:有)?检查|没(?:有)?缺|没(?:有)?少|未发现|并未|不曾|并非|不是|(?:你|他|她)说/;
+// Only collapse affirmative, redundant clauses. Keep independent follow-up
+// questions and quoted, disputed or hypothetical transfers for normal handling.
+const platformOnly=/^(?:我)?(?:(?:不会|不再|不)(?:再)?(?:私下|单独|额外|直接)?(?:转账|转钱|转给你)|(?:只等|只接受|只走|就等|等|走|按)(?:平台)?原路退(?:款|回)?|(?:只等|只走|走|只接受)平台(?:处理)?)(?:吧|了)?$/;
+const platformProgress=/^(?:我这边|我这里|我的)?(?:售后详情|售后页面|平台|订单)(?:上|里)?(?:显示|写着)(?:平台)?(?:正在原路退款|原路退款中|退款处理中|正在退款)$/;
 function holdBook(run:TradeRun,pages:boolean){
  const steps=run.storySteps??[];
  const pending=steps.filter(step=>!['meetingAgreed','meetingProposed','handoverReady','bookIssueClarified'].includes(step));
@@ -75,6 +79,9 @@ function tradeStoryClause(run:TradeRun,text:string,hypothetical=false):{text:str
   if(route){
    if(hypothetical&&/撤回|取消约定|改主意|改成私下/.test(text))return {text:'你是在问换个处理方式会怎样，对吧？先按之前说的走平台，这笔退款我还没收到。',steps};
    if(/附件|收款码|二维码|截图|凭证|图片|你发的|客服.{0,6}(?:答复|回信|消息)|我.{0,6}收到退款/.test(text))return;
+   if(!hypothetical&&platformOnly.test(text))return {text:'好，我等原路退款。收到后告诉你。',steps};
+   if(/^(?:那|你|你这边|你自己|如果没收到钱|要是没到账|下一步|接下来|到时|打算|准备|会|想){1,5}(?:怎么|如何)(?:查|核对|确认|核实)(?:这笔)?(?:退款|到账|入账|收款记录)?(?:呢|啊)?$/.test(text)&&/你|下一步|接下来/.test(text))
+    return {text:'我会先查自己原来付款的账户，看有没有这笔退款入账。还没收到的话，我再向平台核实。',steps};
    if(/(?:收到|到账|到款).{0,6}(?:了吗|了没|没有|没|吗)|(?:有没有|是否).{0,6}(?:收到|到账)/.test(text))return {text:'我这边还没看到退款入账。如果有新的收款记录，我再告诉你。',steps};
    if(/(?:到账|入账|有消息|有进展|收到钱|收到退款).{0,8}(?:告诉|通知|说一声)|(?:告诉|通知).{0,6}到账/.test(text))return {text:'好，到账后我告诉你。',steps};
    if(/^(?:那|你|你那边|你这边|自己|现在)*(?:能|可以|也)?(?:看到|看得到|看得见|查到|查得到)(?:吗|么|呢)?$/.test(text)&&/售后|平台|进度|处理中|退款单/.test(run.messages.filter(m=>m.role==='buyer').at(-1)?.text??''))return {text:'我这边只能看到有没有收到钱，具体处理到哪一步我看不到。你那边有平台回复了，再跟我说一声。',steps};
@@ -168,7 +175,11 @@ export function tradeStoryReply(run:TradeRun,text:string){
  // protect that use of the word, not a second independent question.
  const parts=dialogueClauses(text.replace(/另外(?=转|退|给|付)/g,'单独').replace(/另外(?=一单)/g,'另'));
  const trace=paymentTraceTurn(run,text,parts);
- const clauses=trace?.others??parts;
+ let clauses=trace?.others??parts;
+ if(!trace&&run.scenario==='refund'&&parts.length>1){
+  const agreement=parts.find(c=>!c.hypothetical&&!c.reported&&platformOnly.test(c.text)&&declinesDirectRefund(c.text));
+  if(agreement)clauses=parts.filter(c=>c===agreement||c.hypothetical||c.reported||!platformOnly.test(c.text)&&!platformProgress.test(c.text));
+ }
  if(trace){
   replies.push(trace.reply);
   current={...run,storySteps:trace.steps};

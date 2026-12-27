@@ -5,13 +5,14 @@ import {ArrowRight,BookOpenCheck,MessagesSquare,GitBranch} from 'lucide-react';
 import {useJobRecords} from './JobHistory';
 import {readTradeHistory,tradeHistoryKey} from '@/lib/trade-simulation';
 import {scenarioRecords} from '@/lib/scenario-records';
+import {isDemoId} from '@/lib/demo-records';
 const subscribe=(fn:()=>void)=>{window.addEventListener('storage',fn);return()=>window.removeEventListener('storage',fn);};
 function snapshot(){try{return localStorage.getItem(tradeHistoryKey);}catch{return null;}}
 export function ReviewStart(){
  const {runs}=useJobRecords();
  const raw=useSyncExternalStore(subscribe,snapshot,()=>null);
  let trades:ReturnType<typeof readTradeHistory>=[];
- try{trades=readTradeHistory(raw);}catch{/* The review entry reports unreadable history. */}
+ try{trades=readTradeHistory(raw).filter(r=>!isDemoId(r.id));}catch{/* The review entry reports unreadable history. */}
  const pending=scenarioRecords(runs,trades).find(row=>!row.run.decision);
  return <section className="review-start">
   <Image unoptimized width={1536} height={1024} src={pending?.scenario==='trade'?'/design/campus-textbook-trade.webp':'/design/campus-evening.webp'} alt=""/>

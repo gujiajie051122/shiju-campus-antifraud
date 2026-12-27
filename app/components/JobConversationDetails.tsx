@@ -85,7 +85,7 @@ export function JobConversationDetails({run,view,avatar,onView,onVerify,onDocume
      <h3><Phone size={16} aria-hidden="true"/>对方提供的渠道</h3>
      <div className="job-details-source-card">
       <button type="button" className="job-details-row" onClick={()=>onVerify('sender')}>
-       <span className="job-details-icon"><Phone size={17}/></span><span><strong>联系人发来的电话</strong><small>模拟回拨，结果仍来自同一联系人</small></span><ChevronRight size={16} aria-hidden="true"/>
+       <span className="job-details-icon"><Phone size={17}/></span><span><strong>模拟回拨联系人</strong><small>通过对方提供的渠道询问，结果仍来自同一联系人</small></span><ChevronRight size={16} aria-hidden="true"/>
       </button>
       <Evidence record={evidence('sender')} label="模拟回拨结果"/>
      </div>

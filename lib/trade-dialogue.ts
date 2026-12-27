@@ -201,7 +201,9 @@ function buyerTurnFocus(input:TradeChat){
 // For a simple receipt question the model voices the buyer's observation.
 // The state machine owns the one-time simulated offer and its attachment.
 function asksRefundReceipt(text:string){
- const plain=text.replace(/[\s?？。!！,，]/g,'');
+ // A recap of the buyer's request can precede a single receipt question.
+ // Leave hypotheticals, denials and requests for proof to the full dialogue.
+ const plain=text.replace(/^\s*你(?:刚才|之前)?说(?:要|想要|想)?退款\s*[,，。]\s*/,'').replace(/[\s?？。!！,，]/g,'');
  if(plain.length>36||!/(?:收到|到账|入账|退回|退到你那)/.test(plain))return false;
  return !plain.replace(/我想问下|想问一下|请问|所以|你那边|你这边|你|现在|目前|刚才|到底|已经|有没有|是否|还|这笔|那笔|我的|书款|退款|退的钱|退的款|退回来的钱|收到|到账|入账|退回|退到你那|钱|款|了|没有|没|吗|嘛|呢|吧|呀|啊|那/g,'');
 }
@@ -215,7 +217,7 @@ function receiptAnswerOnly(text:string){
 }
 
 function refundGuidance(input:TradeChat,phase:ReturnType<typeof refundPhase>){
- if(phase==='request')return '先回应当轮提问，再提出一次直接退回这笔书款的请求，像日常聊天一样询问对方能否直接帮你退。系统会在这条消息附上你的模拟收款码。可以说你附上了收款码，勿把它描述成订单、取消证明或售后截图。不要要求扫码或索要其他材料。';
+ if(phase==='request')return '先回应当轮提问，再提出一次直接退回这笔书款的请求，像日常聊天一样询问对方能否直接帮你退。系统会在这条消息附上你的模拟收款码。附件由界面单独展示，答复里只问能否直接退书款，不说已附上、已发送或已转账，勿把它描述成订单、取消证明或售后截图。不要要求扫码或索要其他材料。';
  if(phase==='wait')return '卖家已提出通过平台处理或拒绝直接退款。直接回答最新问题，别每轮重复等待。对方只说到账后告知，就简短答应。你原先在平台付了这笔书款，没取过书，不能安排退款或确认平台进度，不再次提出直接退款。附件只能是收款信息，不能当作订单或退款凭证。';
  return input.refundStage==='discussing'
   ?'目前你只问过进度，尚未发送附件。就对方问的事情回应，不新增直接退款请求。'
@@ -361,6 +363,10 @@ export async function generateTradeChat(input:TradeChat,config:ModelConfig|null,
    ?spokenReply.trim().replace(/[。！!~～，,.]+$/,'')+'。你方便直接帮我退这笔吗？'
    :spokenReply;
   const normalized=reply.normalize('NFKC').replace(/\s+/g,'');
+  // Internal labels occasionally appear inside an otherwise valid sentence.
+  // Never render a partial reply that contains a routing or prompt trace.
+  if(/本轮处理记录|本轮采用(?:模型|规则|本地)|调用顺序|模型(?:调用|输出|校验)|系统提示词|(?:按照|根据)系统提示|(?:我是|作为|身为)(?:一名|一个)?(?:AI|语言模型|人工智能)|(?:扮演|模拟)(?:买家|卖家)|百炼模型|通义千问|Qwen\d/i.test(normalized))
+   throw rejected(config,'trade_shape','Internal trace in buyer reply');
   // The delivery buyer made a payment. Confirmation of incoming funds
   // belongs to the seller. Keep “我等你确认收款” distinct from “我还没收款”.
   if(!refund&&/我(?:这边|这里|自己|本人)?(?:现在|也|暂时|还|仍|已经|刚才|在等|一直|确实|刚|之前|一直在等|尚未|还没|没|没有|未|能|要|等|先|确认|核实|核对|查清|看到|查到|了){0,6}(?:收到(?:了)?(?:这笔|那笔)?(?:书款|货款|钱|款项)|(?:书款|货款|钱|这笔钱)?(?:到账|入账|收款)(?!记录|账户|截图|通知|提示))/.test(normalized))

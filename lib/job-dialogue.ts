@@ -5,7 +5,7 @@ import {reportedAnswer,focusQuestion} from './dialogue-clauses.ts';
 import {validPromises} from './dialogue-promises.ts';
 import {validJobSchedule} from './job-schedule.ts';
 import {storySteps} from './job-story.ts';
-import {AUTHORIZED_JOB_ROLE_PROMPT,focusedJobRoleReply,jobRoleContext,JOB_ROLE_PROMPT,validJobRoleReply} from './job-role.ts';
+import {AUTHORIZED_JOB_ROLE_PROMPT,focusedJobRoleReply,jobRoleContext,jobScheduleMismatch,JOB_ROLE_PROMPT,validJobRoleReply} from './job-role.ts';
 import {advanceFeeConcern,asksAboutPhotography,asksTrainingFeeTiming,jobTurnPlan,jobTurnReply,type JobChatInput,type JobCheck} from './job-conversation.ts';
 import {jobModes,type JobMode} from './job-workshop.ts';
 import {completeJSON,rejected,type ModelConfig} from './model-service.ts';
@@ -97,7 +97,7 @@ export async function generateJobChat(input:JobChatInput,config:ModelConfig|null
   if(personal){
    const matches=validRecruiterTurn(output,personal);
    if(matches&&validJobRoleReply(output,input,[]))return {reply:output.reply.trim(),engine:'model' as const};
-   rejected(config,'job_dialogue',matches?'Recruiter role or fact conflict':'Recruiter perspective, time or intent mismatch');
+   rejected(config,'job_dialogue',jobScheduleMismatch(input,candidate,[])??(matches?'Recruiter role or fact conflict':'Recruiter perspective, time or intent mismatch'));
    return {...fallback('本条回复未通过情境校验'),replyRejected:true as const};
   }
   if(validJobRoleReply(output,input,plan))return {reply:output.reply.trim(),engine:'model' as const};
@@ -106,7 +106,7 @@ export async function generateJobChat(input:JobChatInput,config:ModelConfig|null
   const reason=camera?'Photography duty mismatch':plan.includes('pay')?'Compensation facts or scope mismatch':
    plan.includes('requirement')?'Onboarding requirements mismatch':
    plan.some(t=>t.startsWith('contact'))?'Contact authority mismatch':'Job role or fact conflict';
-  rejected(config,camera?'job_photo_duty':'job_dialogue',reason);
+  rejected(config,camera?'job_photo_duty':'job_dialogue',jobScheduleMismatch(input,candidate,plan)??reason);
   return {...fallback('本条回复未通过情境校验'),replyRejected:true as const};
  }catch{if(signal?.aborted)throw signal.reason;return {...fallback('本条回复未完成或未通过情境校验，已使用预设演练回复'),...(!received?{connectionInterrupted:true as const}:{})};}
 }

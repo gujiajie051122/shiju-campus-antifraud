@@ -33,7 +33,7 @@ try{
   await page.route('**/*',route=>{
    const request=route.request();
    if(!request.url().startsWith(root+'/'))return route.abort();
-   if(request.method()==='POST'&&!request.url().startsWith(root+'/api/dialogue'))return route.abort();
+   if(request.method()==='POST'&&!['/api/dialogue','/api/reflection'].includes(new URL(request.url()).pathname))return route.abort();
    return route.continue();
   });
   page.on('pageerror',e=>errors.push(e.message.slice(0,100)));
@@ -169,6 +169,18 @@ try{
    await coach.locator('a[href="#branch-replay"]').click();
    await page.waitForFunction(ix=>document.querySelector('#branch-replay select').selectedIndex===ix,moment.index);
    assert.deepEqual(await stored(),revised,'choosing a checkpoint must not start the branch');
+   if(!job){
+    const review=page.locator('#trade-ai-reflection');
+    await review.locator('.job-ai-generate input[type=checkbox]').check();
+    await click('生成AI复盘');
+    for(const reload of [false,true]){
+     if(reload)await page.reload();
+     await review.locator('.job-ai-badge').filter({hasText:'已保存'}).first().waitFor();
+     assert.equal(await review.count(),1,'A replay must not leave a stale review on screen');
+     assert.equal(await panel.count(),1,'A saved review must not duplicate the replay panel');
+     assert.deepEqual(await panel.locator('article').allInnerTexts(),paths);
+    }
+   }
    assert.deepEqual(errors,[]);
    console.log('剧情重演通过',scene,...headings);
   }finally{await context.close();}

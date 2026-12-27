@@ -38,7 +38,10 @@ export function useWorkshopSpeech({
  const speechAvailable=useSyncExternalStore(noopSubscribe,()=>Boolean(getSpeechCtor()),()=>false);
  const ttsAvailable=useSyncExternalStore(noopSubscribe,()=>typeof window!=='undefined'&&'speechSynthesis' in window,()=>false);
  const [listening,setListening]=useState(false);
- const [audioOn,setAudioOn]=useState(false);
+ // The request holds the render's session. Turning narration back on creates
+ // a new one so late replies from an earlier session stay silent.
+ const [audioSession,setAudioSession]=useState<symbol|null>(null);
+ const liveAudio=useRef<symbol|null>(null);
  const recognitionRef=useRef<SpeechRecognitionLike|null>(null);
  const onTranscriptRef=useRef(onTranscript);
  const onNoticeRef=useRef(onNotice);
@@ -51,8 +54,11 @@ export function useWorkshopSpeech({
  },[]);
 
  const stopAll=useCallback(()=>{
-  try{recognitionRef.current?.abort();}catch{}
+  liveAudio.current=null;
+  setAudioSession(null);
+  const mic=recognitionRef.current;
   recognitionRef.current=null;
+  try{mic?.abort();}catch{}
   setListening(false);
   stopSpeaking();
  },[stopSpeaking]);
@@ -60,7 +66,7 @@ export function useWorkshopSpeech({
  useEffect(()=>stopAll,[stopAll]);
 
  const speak=useCallback((text:string)=>{
-  if(!audioOn||!ttsAvailable||!text.trim())return;
+  if(!audioSession||audioSession!==liveAudio.current||!ttsAvailable||!text.trim())return;
   try{
    window.speechSynthesis.cancel();
    const utterance=new SpeechSynthesisUtterance(text.slice(0,500));
@@ -68,18 +74,17 @@ export function useWorkshopSpeech({
    utterance.rate=1.02;
    window.speechSynthesis.speak(utterance);
   }catch{}
- },[audioOn,ttsAvailable]);
+ },[audioSession,ttsAvailable]);
 
  const toggleAudio=useCallback(()=>{
   if(!ttsAvailable){
    onNoticeRef.current?.('当前浏览器暂不支持语音朗读，可直接阅读文字回复。');
    return;
   }
-  setAudioOn(previous=>{
-   const next=!previous;
-   if(!next)stopSpeaking();
-   return next;
-  });
+  const next=liveAudio.current?null:Symbol('workshop speech');
+  liveAudio.current=next;
+  setAudioSession(next);
+  if(!next)stopSpeaking();
  },[stopSpeaking,ttsAvailable]);
 
  const toggleMic=useCallback(()=>{
@@ -136,5 +141,5 @@ export function useWorkshopSpeech({
   }
  },[listening,stopSpeaking]);
 
- return {speechAvailable,ttsAvailable,listening,audioOn,toggleMic,toggleAudio,speak,stopAll};
+ return {speechAvailable,ttsAvailable,listening,audioOn:audioSession!==null,toggleMic,toggleAudio,speak,stopAll};
 }

@@ -1,4 +1,4 @@
-import {recruiterTurn,asksDutiesAfterDecliningFee,learningHoursReply} from './recruiter-turn.ts';
+import {recruiterTurn,asksDutiesAfterDecliningFee,learningHoursReply,studentAvailability,asksToSplitHours} from './recruiter-turn.ts';
 import {questionPoints,feeCondition,type FeeCondition} from './job-questions.ts';
 import {jobActionReply} from './job-grounding.ts';
 import {jobMaterialReply} from './job-materials.ts';
@@ -139,6 +139,9 @@ function jobTopicText(raw:string){
   .replace(/^(?:那|请问|具体|一般|平时|说说|讲讲|我|要|需要|得|主要){0,5}(?:干什么|干嘛|做啥|做些什么|具体工作|工作任务|工作职责|工作内容)(?:的|呢|啊|呀|吗|嘛|啥|[?。!])*$/,'工作内容');
 }
 
+// Shared by chat and the posting lookup. Asking which materials to sort
+// is a question about the job, not a request to open an attachment.
+export const asksWhatToOrganize=/(?:整理|归档|核对)(?:的|好|一下|些什么)?(?:哪些|什么|哪几种|哪一类|哪类|哪几类|啥)(?:活动|工作)?(?:材料|资料|文件)|(?:哪些|什么|哪类)(?:活动|工作)?(?:材料|资料|文件)(?:要|需要|由我|得){0,3}(?:整理|归档|核对)/;
 const patterns:[string,RegExp][]=[
  ['pay',/工资|报酬|薪|结算|发钱|日结|时薪|按天结|按日结|当天结|每天结|月结|结账的?日子|每小时多少|什么时候结|工时.{0,6}何时结|按(?:日|天)发|结(?:本月|上月|当月)|按(?:天|小时|日)(?:计薪|计酬|算钱|收费|还是按)|按(?:小时|天|日)(?:算|计)(?:的|吗|呢|呀|[?？。]|$)/],
  ['requirement',/收费|培训|软件|共享|安装|入职|押金|保证金|费用|交钱|付钱|交费|缴费|办理/],
@@ -187,7 +190,7 @@ export function jobTurnPlan(input:JobChatInput):string[]{
   if(/排班|小时|课表|有空|空闲|时段|哪天没课/.test(prior))return ['time'];
  }
  const menu=jobAnswerMenu(input),result:string[]=[];
- if(asksAboutPhotography(input))result.push('work');
+ if(asksAboutPhotography(input)||asksWhatToOrganize.test(topicText))result.push('work');
  if(/^(?:请问|那|所以)?(?:你们?|这边|你这边|这家|这个|那个)?(?:的)?(?:工作室|公司|单位)(?:的)?(?:全名|名字|名称|全称)?(?:叫(?:什么|啥)(?:名字)?|是什么|是啥|叫什么来着)[啊呢呀?？。]*$/.test(text))return ['organization'];
  if(/^(?:请问)?(?:你们?|这边|你这边|这份兼职)?(?:是|属于|代表|来自)?(?:哪个|哪家|什么)(?:工作室|公司|单位)[啊呢?？。]*$/.test(text))return ['organization'];
  if(/(?:岗位|招聘|职位|这份兼职).{0,6}(?:编号|代码)|^(?:编号|代码)(?:是什么|多少)/.test(text))result.push('postingCode');
@@ -215,11 +218,17 @@ export function jobTurnPlan(input:JobChatInput):string[]{
  for(const [id,pattern] of [...patterns].sort((a,b)=>topicText.search(a[1])-topicText.search(b[1]))){
   if(id==='requirement'&&result.some(topic=>topic==='paymentMethod'||topic==='feePresence')&&!/安装|软件|共享|押金/.test(text))continue;
   if(id==='time'&&/什么时候结|工时.{0,10}(?:结|付)|报酬和工时.{0,12}书面/.test(text)&&!/几小时|几个小时|排班|每周|周末/.test(text))continue;
+  if(id==='time'&&/(?:结算|发薪|发放|发工资|到账|付款)时间/.test(text)&&!pattern.test(text.replace(/(?:结算|发薪|发放|发工资|到账|付款)时间/g,'')))continue;
   if(id==='time'&&result.includes('paymentMethod')&&!/排班|工时|周几|工作|几小时/.test(text))continue;
   const contactQuestion=result.includes('contactResult')||result.includes('contactProof')||result.includes('contactClaim');
   if(id==='proof'&&(contactQuestion||processApproval)&&!/合同|执照|证件/.test(text))continue;
   if(id==='work'&&contactQuestion&&!pattern.test(text.replace(/负责[^，。！？,.!?]{0,12}对接/g,'')))continue;
   if(pattern.test(topicText)&&(!contextual||!['verify','requirement','channel'].includes(id)))result.push(id);
+ }
+ if(input.mode==='learning'&&!result.includes('time')&&asksToSplitHours(text)&&!/费用|结算|分期|转账|付款|工资/.test(text))result.push('time');
+ if(input.mode==='learning'&&result.includes('work')&&!result.includes('time')&&/有空|有时间|没课|没空|方便|空闲/.test(text)){
+  const current=studentAvailability({...input,history:[]});
+  if(current.free||current.blocked)result.push('time');
  }
  if(!result.length&&/多少钱/.test(text))result.push('pay');
  if(!result.length&&input.mode!=='authorized'&&/^(?:好(?:的|吧|了)?|嗯+|行(?:吧|的)?|可以(?:的|啊)?|知道了|明白了|了解了)[。！？.!?\s]*$/.test(text))result.push('acknowledgement');
@@ -253,7 +262,7 @@ export function jobTurnReply(input:JobChatInput,selection=jobTurnPlan(input)):st
   return '行，费用先不谈。你主要帮我整理公开的活动资料，再写些校园活动文案。'+(selection.includes('time')?learningHoursReply(input):'');
  const dutiesAndHours=input.mode==='learning'&&selection.includes('work')&&selection.includes('time');
  if(dutiesAndHours&&/没(?:有)?(?:同意|答应)(?:过|了)?入职/.test(input.text))
-  return '我知道你只是问问，还没答应入职。主要是整理公开活动资料、写校园活动文案，每周大约6小时。';
+  return '我知道你只是问问，还没答应入职。主要是整理公开活动资料、写校园活动文案。'+learningHoursReply(input);
  if(dutiesAndHours&&personal&&/有空|没课|有时间/.test(input.text))
   return '主要是帮我整理公开活动资料、写校园活动文案，每周大约6小时。'+personal.reply;
  if(personal)return personal.reply;

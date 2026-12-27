@@ -366,7 +366,9 @@ export function jobStoryResponse(run:JobRun,text:string):StoryReply|undefined{
   // A request for a written copy can follow the pay question in the same turn.
   const pay='按实际工时计算，'+jobTerms.pay+'，'+jobTerms.settlement+'。';
   if(steps.includes('taskPartial')&&/^这些空项就先留着/.test(answer.reply))continue;
-  const line=replies.some(reply=>reply.includes(pay))?answer.reply.replace(pay,''):answer.reply;
+  // Two related payroll questions may return the same complete answer. Do not
+  // strip the shared prefix first and accidentally append its second sentence.
+  const line=replies.includes(answer.reply)?'':replies.some(reply=>reply.includes(pay))?answer.reply.replace(pay,''):answer.reply;
   if(line&&!replies.includes(line))replies.push(line);
   if(answer.removeSteps?.includes('workPackage'))answer.removeSteps.push('taskPartial','taskPaused');
   for(const step of answer.steps??(answer.step?[answer.step]:[]))if(!steps.includes(step))steps.push(step);

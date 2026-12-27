@@ -10,6 +10,8 @@ import {explainJobFinding, jobActionLabels, jobBasisFeedback, jobBasisLabels, jo
 import {JobAIReflection} from "./JobAIReflection";
 import {SiteNav} from "./SiteNav";
 import {ReviewRunPicker} from "./ReviewRunPicker";
+import {useJobRecords} from "./JobHistory";
+import {decisionSaved} from "./records-view";
 
 export function JobReview({run, history, original, replay, onStart, onSaveReflection}: {
   run: JobRun;
@@ -19,6 +21,8 @@ export function JobReview({run, history, original, replay, onStart, onSaveReflec
   onStart: (mode: JobMode) => void;
   onSaveReflection: (record: ReflectionRecord) => boolean;
 }) {
+  const {runs}=useJobRecords();
+  const saved=decisionSaved(run,runs);
   const plan = jobReviewPlan(run);
   const outcome = jobOutcome(run);
   const earned = outcome.badges.filter(badge => badge.earned);
@@ -42,7 +46,7 @@ export function JobReview({run, history, original, replay, onStart, onSaveReflec
   return <div className="job-module job-review-page job-review-refined">
     <SiteNav active="/review"/>
     <main className="job-report">
-      <ReviewRunPicker scenario="job" id={run.id}/>
+      {saved?<ReviewRunPicker scenario="job" id={run.id}/>:<p role="alert" className="records-storage-error">未能确认本轮决定已保存。请先保留此页面并检查浏览器存储空间，离开后可能无法恢复这次复盘。</p>}
       <header className="job-report-heading">
         <div>
           <span className="job-report-context">求职兼职 <span aria-hidden="true">/</span> {guided ? "引导演练" : "独立挑战"}</span>
@@ -121,7 +125,7 @@ export function JobReview({run, history, original, replay, onStart, onSaveReflec
             </section>
           </section>
 
-          <JobAIReflection history={history} key={run.id + jobReviewBasis(jobReviewInput(run))} run={run} onSave={onSaveReflection}/>
+          <JobAIReflection history={history} key={run.id + jobReviewBasis(jobReviewInput(run))} run={run} onSave={onSaveReflection} canPersist={saved}/>
 
           <div className="job-report-panel job-report-details">
             <details className="job-review-more">
@@ -174,7 +178,7 @@ export function JobReview({run, history, original, replay, onStart, onSaveReflec
 
       {!original&&replayPanel}
       <footer className="job-report-bottom">
-        <span>本轮记录已保存在当前浏览器</span>
+        <span>{saved?"本轮记录已保存在当前浏览器":"尚未确认本轮记录已保存"}</span>
         <button type="button" onClick={openTranscript}>回看对话</button>
         <button type="button" className="job-solid-button" onClick={() => onStart(nextJobChallenge(history))}>
           {guided ? "开始独立挑战" : "再做一轮独立挑战"}<ArrowRight size={16} aria-hidden="true"/>

@@ -418,7 +418,8 @@ export function TradeWorkshop(){
  const outcome=run?tradeOutcome(run):null;
  const review=run&&tradeReviewInput(run);
  const previousRun=run?.branch?.parent?runs.find(r=>r.id===run.branch?.parent):undefined;
- const replayPanel=run?.decision&&<BranchReplay key={run.id} run={run} original={previousRun} replay={replay}/>;
+ // The replay panel and the AI review share a parent and must retain distinct identities on save.
+ const replayPanel=run?.decision&&<BranchReplay key={'replay:'+run.id} run={run} original={previousRun} replay={replay}/>;
  const context=review&&tradeReflectionContext(review);
  const basis=review?tradeReviewBasis(review):'';
  const reflection=run?.reflection;
@@ -587,7 +588,7 @@ export function TradeWorkshop(){
      <section className="trade-panel trade-review"><h2>沟通带来的后续</h2><MaterialArchive run={run}/>{tradeStoryReview(run).length?tradeStoryReview(run).map(text=><p key={text}>{text}</p>):<p>本轮未登记交接协商或平台查询。最终决定与实际付款、退款状态分别保留。</p>}</section>
      <section className="trade-panel trade-review"><h2>你提交的判断</h2><p>{refund?'退款状态':'付款状态'} · {findingLabels[run.decision.finding]}</p><p>最终决定 · {actionLabels[run.decision.action]}</p>{run.decision.reason&&<blockquote>{run.decision.reason}</blockquote>}<button type="button" className="trade-secondary" onClick={start}>{refund?'重新挑战':'再做一轮二手交易'}<ArrowRight size={17}/></button></section>
     </div>
-    {review&&context&&<RecordedAIReflection run={run} history={runs} key={run.id} request={{tradeInput:review}} basis={basis} context={context} saved={saved} onSave={record=>saveReflection(run.id,record)} returnTo={reviewUrl(run.id)} jumpId={reflectionJumpId}/>}
+    {review&&context&&<RecordedAIReflection run={run} history={runs} key={'reflection:'+run.id} request={{tradeInput:review}} basis={basis} context={context} saved={saved} onSave={record=>saveReflection(run.id,record)} returnTo={reviewUrl(run.id)} jumpId={reflectionJumpId}/>}
     {!previousRun&&replayPanel}
    </>}
    {panel&&run&&<TradeDialog drawer={panel==='order'||panel==='afterSale'||panel==='support'} title={panel==='receipt'?attachmentTitle:panelTitles[panel]} onClose={()=>setPanel(null)}>

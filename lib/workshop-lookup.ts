@@ -8,6 +8,7 @@ import {meetingLabel} from './story-negotiation.ts';
 import {permits,type LookupInput,type LookupPlan} from './workshop-plan.ts';
 import type {ToolCall,ToolTrace} from './workshop-catalog.ts';
 import type {JobChatInput} from './job-conversation.ts';
+import {asksToSplitHours,learningHoursReply,studentAvailability} from './recruiter-turn.ts';
 import type {TradeChat} from './trade-dialogue.ts';
 
 function jobRead(job:JobChatInput,call:ToolCall){
@@ -18,7 +19,11 @@ function jobRead(job:JobChatInput,call:ToolCall){
   if(fields.has('position'))result.push('招的是'+story.org+'的'+story.role+'。');
   if(fields.has('code'))result.push('岗位说明里的编号是'+story.code+'。');
   if(fields.has('work'))result.push(enhanced?jobTerms.work:story.posting.split('。')[0]+'。');
-  if(fields.has('hours'))result.push('每周大约6小时。');
+  if(fields.has('hours')){
+   // A comparison between documents should not bring back an old scheduling discussion.
+   const availability=!enhanced&&job.mode==='learning'&&studentAvailability({...job,history:[]});
+   result.push(availability&&(availability.free||availability.blocked||availability.paused||asksToSplitHours(job.text))?learningHoursReply(job):'每周大约6小时。');
+  }
   if(fields.has('pay'))result.push(enhanced?'按实际工时算，'+jobTerms.pay+'，'+jobTerms.settlement+'。':'这份岗位说明还没写明报酬单价和结算周期。');
  }else if(call.name==='read_job_notice'){
   if(!job.opened)return ['我说的是《'+story.attachment+'》，点开就能看，咱们可以对着原文聊。'];

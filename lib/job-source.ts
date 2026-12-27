@@ -41,6 +41,11 @@ export function jobSourceAnswer(input:Pick<JobChatInput,'mode'|'text'|'history'|
  if(/^(?:我|还|想|是|在|查|确认|确定|核实|看看|一下|找|问|想知道){1,8}(?:谁转的图|发布人|谁是发布人|谁转发的|原发布人)$/.test(ask))
   return '群里是同学转的。具体哪位同学、最早是谁发布的，我都没核实过。';
  const asksPublisher=/(?:首发|最先|原来|原始|最初|最早|最开始).{0,6}(?:谁|发|转|消息)|谁.{0,8}(?:首发|最早发|最初发|最先转|第一个发)/.test(ask);
+ if(/(?:招聘消息|招聘信息|招募图|招聘图|群消息|原帖|原始消息)(?:最早|最初|原来|到底|究竟)?(?:是|是不是|由)?(?:谁|你|您|工作室)(?:本人|亲自|自己)?(?:发布|发|贴|首发|转发)(?:的|过|出来)?(?:吗|呢|吧)?$/.test(ask)
+  &&!/不是问|没问|不问|附件|工资|费用|培训|退款/.test(ask)){
+  const directory=input.checks?.includes('directory')&&/目录|编号|发布记录/.test(ask);
+  return '群里那张图不是我发的，是同学转的。最早是谁发布的，我没核实过。'+(directory?'你查的目录里没有这个编号，我也拿不出发布记录。':'');
+ }
  if(asksPublisher&&!/不是问|没问|不问|不是说|培训费|报酬|工资|工时|课表|邮箱/.test(ask)&&
     /(?:群里|班群|同学群|原始消息|首发|招募图|招聘图)/.test(ask)&&/谁|找得到|你发|你转/.test(ask))
   return '群里那张图不是我发的，是同学转的。最早是谁发的我没核实过，原帖也没找到。';
@@ -87,6 +92,8 @@ export function validSourceReply(text:string,input:JobChatInput){
  if(fact.startsWith('你指的是'))return /群里/.test(text)&&/附件|私聊/.test(text)&&/[?？]/.test(text);
  if(fact.startsWith('私聊'))return /培训说明|附件|材料|文件/.test(text)&&/我.{0,6}发/.test(text)&&!/不是|没.{0,5}发|未.{0,4}发|群里|同学转|不清楚|不确定|不知道/.test(text);
  if(fact.startsWith('我姓林'))return /姓林|林老师/.test(text)&&(input.checks?.includes('contact')?/名单.{0,6}没有我|我不在.{0,10}名单/.test(text):/同学|兼职|群里/.test(text));
+ if(/(?:工作室|公司|学校|官方|老师|负责人)(?:自己|亲自|直接|最早|最初|统一|正式|在群里|公开){0,3}(?:发布|发的|首发|发出|发了)|(?:首发|原始发布|最早发|最先发).{0,9}(?:工作室|公司|学校|官方)/.test(text))return false;
+ if(fact.includes('你查的目录')&&!/(?:目录|编号|发布记录).{0,12}(?:没有|没查到|未查到|没找到|查不到|不在|找不到|没见|拿不出)|(?:没有|没查到|未查到|没找到|查不到|不在|拿不出).{0,10}(?:目录|编号|发布记录)/.test(text))return false;
  if(/(?:是我.{0,4}(?:发|转)|我(?:就是|本人|在群里|最早|最初|第一个|当时|亲自|自己|负责){1,4}(?:发|转)|我(?:发|转)(?:在群里|给同学|了|过))/.test(text.replace(/不是我|我没(?:有)?(?:在群里)?(?:发|转)/g,''))&&!fact.includes('私聊'))return false;
  if(/(?:最早|最先|首发).{0,8}是(?:我|他|她|同学|老师)|[张李王刘陈赵]同学|授权|编造|证明/.test(text))return false;
  if(/同学/.test(fact)&&!(/同学/.test(text)&&/转/.test(text)))return false;

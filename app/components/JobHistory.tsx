@@ -1,5 +1,6 @@
 "use client";
 import {useSyncExternalStore} from 'react';
+import {isDemoId} from '@/lib/demo-records';
 import {jobStories,isJobRun,JOB_RUN_KEY,type JobRun} from '@/lib/job-workshop';
 import {JOB_HISTORY_KEY,readJobHistory,jobHistoryWithCurrent} from '@/lib/job-history';
 const subscribe=(fn:()=>void)=>{window.addEventListener('storage',fn);window.addEventListener('shiju-job',fn);return()=>{window.removeEventListener('storage',fn);window.removeEventListener('shiju-job',fn);};};
@@ -9,7 +10,7 @@ export function useJobRecords(){
  const raw=useSyncExternalStore(subscribe,snapshot,()=> '[]');
  let runs:JobRun[]=[];let error='';
  try{if(raw==='error')throw Error();const [current,history]=JSON.parse(raw);const parsed=current?JSON.parse(current):null;if(parsed&&!isJobRun(parsed))throw Error();runs=jobHistoryWithCurrent(readJobHistory(history),parsed).sort((a,b)=>b.logs[0].at.localeCompare(a.logs[0].at));}catch{error='暂时无法读取完整记录，已保存的数据不会被清空。';}
- return {runs,error};
+ return {runs:runs.filter(r=>!isDemoId(r.id)),error};
 }
 export function JobRunRecord({fallback}:{fallback?:React.ReactNode}){
  const {runs,error}=useJobRecords();

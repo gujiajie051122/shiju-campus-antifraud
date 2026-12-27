@@ -33,14 +33,17 @@ export function topicPicture(topic:string) {
 
 function VideoCard({video}:{video:VideoCourse}) {
   const directVideo="watchUrl" in video;
+  const [fallback,setFallback]=useState(false);
   return <a className="library-course" href={directVideo?video.watchUrl:video.url} target="_blank" rel="noreferrer">
     <div className="library-cover">
-      <Image unoptimized width={1280} height={720} src={video.poster} alt={video.title+"原视频封面"} loading="lazy" referrerPolicy="no-referrer"/>
+      <Image unoptimized width={1280} height={720} src={fallback?topicPicture(video.topic):video.poster}
+        alt={fallback||video.poster.startsWith("/")?"":video.title+"原视频封面"} loading="lazy" referrerPolicy="no-referrer"
+        onError={fallback?undefined:()=>setFallback(true)}/>
       <span>{video.format}<Play size={13}/></span>
     </div>
     <small>{video.topic}</small>
     <h3>{video.title}</h3>
-    <p>{video.source} · {directVideo?"直达视频":"原站观看"} · 不计入已读<ArrowUpRight size={14}/></p>
+    <p>{video.source} · 原站观看<ArrowUpRight size={14}/></p>
   </a>;
 }
 
@@ -124,7 +127,7 @@ export function LearningCatalog({progress,onOpen}:{progress:LearningProgress;onO
           <button onClick={resetFilters}>查看全部课程</button>
         </div>}
         {totalPages>1&&<nav className="library-pagination" aria-label="课程分页"><span className="library-page-total">第 {currentPage} / {totalPages} 页</span><button disabled={currentPage===1} onClick={()=>turnPage(currentPage-1)} aria-label="上一页课程"><ArrowLeft size={15}/><span>上一页</span></button>{pageNumbers.flatMap((n,i)=>[...(i>0&&n-pageNumbers[i-1]>1?[<span key={`gap-${n}`} aria-hidden="true">…</span>]:[]),<button key={n} aria-label={`第${n}页课程`} aria-current={currentPage===n?"page":undefined} onClick={()=>turnPage(n)}>{n}</button>])}<button disabled={currentPage===totalPages} onClick={()=>turnPage(currentPage+1)} aria-label="下一页课程"><span>下一页</span><ArrowRight size={15}/></button></nav>}
-        <p className="library-note">图文为原创教学微课，图片为教学示意，非真实案卷；真人与动画视频保留原始封面及出处，在来源网站观看。</p>
+        <p className="library-note">图文微课采用教学示例。视频由原站提供，封面加载失败时显示专题配图。</p>
       </div>
     </div>
   </section>;

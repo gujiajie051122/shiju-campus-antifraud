@@ -18,7 +18,7 @@ export function ReviewEntry({fallback}:{fallback:ReactNode}){
  const requested=location?.searchParams.get('run');
  const sample=onReviewPage&&location?.searchParams.get('sample');
  const {reviews,loaded,error}=useCompletedReviews();
- const latest=loaded&&onReviewPage&&!requested&&!sample?reviews[0]?.href:undefined;
+ const latest=loaded&&!error&&onReviewPage&&!requested&&!sample?reviews[0]?.href:undefined;
 
  useEffect(()=>{
   if(latest)window.location.replace(latest);
@@ -28,7 +28,9 @@ export function ReviewEntry({fallback}:{fallback:ReactNode}){
  if(requested||(location&&!onReviewPage))return <JobWorkshop reviewOnly={onReviewPage} fallback={fallback}/>;
  if(!loaded||!location||latest)return <ReviewLoading/>;
  if(error)return <div className="job-module"><SiteNav active="/review"/><main className="job-report">
-  <h1>暂时无法读取演练复盘</h1><p>可以在学习记录中查看当前浏览器还能读取的记录。</p><a href="/records">打开学习记录</a>
+  <h1>暂时无法读取完整复盘记录</h1>
+  {reviews[0]&&<p><a href={reviews[0].href}>查看可读取的复盘 · {reviews[0].title}</a></p>}
+  <p>可以在学习记录中查看当前浏览器还能读取的记录。</p><a href="/records">打开学习记录</a>
  </main></div>;
  return <>{fallback}</>;
 }

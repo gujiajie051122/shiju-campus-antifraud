@@ -35,6 +35,18 @@ async function exercise(browser,width,job){
   delete Array.prototype.at;
  });
  const tab=await context.newPage(),errors=[];
+ // Simulate speech without touching an audio device. Hold the first response
+ // until narration has been switched off, or off and back on again.
+ await tab.addInitScript(()=>{
+  const state=window.testSpeech={spoken:[],cancelled:0};
+  Object.defineProperty(window,'speechSynthesis',{configurable:true,value:{
+   speak(message){state.spoken.push(message.text);},
+   cancel(){state.cancelled++;}
+  }});
+  Object.defineProperty(window,'SpeechSynthesisUtterance',{configurable:true,value:class{constructor(text){this.text=text;}}});
+ });
+ let releaseFirst;
+ const holdFirst=new Promise(resolve=>{releaseFirst=resolve;});
  tab.setDefaultTimeout(12000);
  tab.on('pageerror',error=>errors.push(error.message));
  const calls={dialogue:0,knowledge:0,reflection:0};
@@ -58,6 +70,7 @@ async function exercise(browser,width,job){
     data.engine='model';
     if(calls.dialogue===1){
      assert.equal(request.postDataJSON().text,question);
+     await holdFirst;
      data.reply=reply;
      delete data.lookup;
     }else{
@@ -96,10 +109,17 @@ async function exercise(browser,width,job){
    await dialog.waitFor({state:'hidden'});
   }
   await openAndClose(material);
+  await button('开启语音朗读').click();
   await input.fill(question);
-  await button('发送').click();
+  try{
+   await Promise.all([tab.waitForRequest(base+'/api/dialogue'),button('发送').click()]);
+   await button('关闭语音朗读').click();
+   if(width===390)await button('开启语音朗读').click();
+  }finally{releaseFirst();}
   const history=tab.locator(job?'.job-chat-scroll':'.trade-messages');
   await history.getByText(reply,{exact:false}).first().waitFor();
+  assert.deepEqual(await tab.evaluate(()=>window.testSpeech.spoken),[],'Do not read an earlier session after switching off');
+  if(width!==390)await button('开启语音朗读').click();
   assert.match(await tab.locator(job?'.job-simulation-label':'.trade-simulation-label').textContent(),/AI 回复/);
   await checkPage(tab);
   await input.fill(job?'培训说明上要交多少钱？':'付款截图上订单号和金额分别是多少？');
@@ -109,6 +129,9 @@ async function exercise(browser,width,job){
   await query.locator('.lookup-snapshot').waitFor();
   assert.match(await query.innerText(),/AI 辅助查阅/);
   assert.match(await query.innerText(),job?/298/:/XY-0726/);
+  const voice=await tab.evaluate(()=>window.testSpeech);
+  assert.equal(voice.spoken.length,1,'Only the reply requested after re-enabling should be read');
+  assert.match(voice.spoken[0],job?/298/:/XY-0726/);
   await checkPage(tab);
   await openAndClose(query.getByRole('button',{name:job?'查看办理附件':'查看付款截图'}));
   await button('作出决定').click();
@@ -118,6 +141,13 @@ async function exercise(browser,width,job){
   await tab.locator(job?'#job-decision-reason':'#trade-reason').fill(reason);
   await button(job?'确认并查看结果':'提交并查看复盘').click();
   const review=tab.locator('.job-ai-reflection');
+  async function checkSavedReview(){
+   assert.equal(await review.count(),1,'Saving must replace the pending review without duplicating it');
+   assert.match(await review.locator('.job-ai-badge').innerText(),/已保存/);
+   assert.equal(await tab.locator('#branch-replay').count(),1);
+  }
+  await review.waitFor();
+  assert.ok(await tab.evaluate(count=>window.testSpeech.cancelled>count,voice.cancelled),'Leaving the chat must cancel narration');
   await review.getByText('查看将发送的内容',{exact:true}).click();
   await review.getByText('查看本轮操作和判断摘要',{exact:true}).click();
   assert.match(await review.locator('dl').last().innerText(),job?/求职兼职/:/校园二手交易/);
@@ -127,6 +157,7 @@ async function exercise(browser,width,job){
   await review.locator('.job-ai-generate input[type=checkbox]').check();
   await button('生成AI复盘').click();
   await review.getByText(/本站今日 AI 回复次数已用完|今日 AI 服务额度已用完/).first().waitFor();
+  await checkSavedReview();
   await checkPage(tab);
   // Entry via the job lobby stays on /simulation. Reopen the saved run using
   // its own review URL before testing a reload, just as learning history does.
@@ -138,6 +169,7 @@ async function exercise(browser,width,job){
   }
   await tab.reload();
   await review.getByText(/今日 AI 服务额度已用完/).first().waitFor();
+  await checkSavedReview();
   await checkPage(tab);
   if(job){
    await tab.goto(base+'/learn?tab=ask');

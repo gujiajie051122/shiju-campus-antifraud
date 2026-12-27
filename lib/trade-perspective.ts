@@ -88,8 +88,9 @@ function limitedProofQuestion(text:string){
 // re-emit the stale sentence that was just rejected for repetition.
 function unusedReply(input:TradeChat,...choices:string[]){
  const plain=(line:string)=>line.normalize('NFKC').replace(/[\s,.。!?;]+/g,'');
- const spoken=input.history.filter(m=>m.role==='buyer').slice(-3).map(m=>plain(m.text));
- return choices.find(line=>!spoken.includes(plain(line)))??choices[0];
+ const spoken=input.history.filter(m=>m.role==='buyer').map(m=>plain(m.text));
+ // Prefer an unused answer. Once every option has appeared, reuse the oldest.
+ return choices.reduce((best,line)=>spoken.lastIndexOf(plain(line))<spoken.lastIndexOf(plain(best))?line:best);
 }
 // Amount, direction and order ownership are different pieces of evidence.
 // Let the model phrase routine comparisons, but keep an explicitly tentative
@@ -172,6 +173,8 @@ export function tradePerspective(input:TradeChat):Point|undefined{
  if(/客服/.test(t)&&/看得见|看得到|能看|看见|知道|听见|能查/.test(t)&&/跟我|对我|给我|我的|我这边|我(?:和|跟|与)(?:平台)?客服/.test(t)&&!/帮我|替我|截图|转发/.test(t))
   return point('我看不到你和客服的对话，客服怎么回复你的，我也不知道。',/看不到/, '',true);
  if(refund){
+  if(/(?:能|可以|看得到|看得见|有没有|能否)/.test(t)&&/卖家后台|我的后台|我这边的后台|我的售后页/.test(t)&&/退款进度|退款状态|售后进度/.test(t)&&!/截图|发给|帮我|已经收到|是不是到账|如果/.test(t))
+   return point('我看不到你后台的退款进度，只能看自己这边有没有收到钱。',/^(?=.*(?:看不到|查不到|没法看|无法看|不能看))(?=.*(?:后台|你那边|卖家))/, '你是买书的人，看不到卖家的后台。只回答这个问题，不猜进度，不要求转账。');
   if(/(?:我没问|我不是问|不问|别说|不是问|先别提).{0,4}(?:退款|到账|退钱)/.test(t)&&/取书|拿书|来不来|要不要书|还要书/.test(t))
    return point('不取了，我已经取消这单了。',/不取/,'',true);
   if(/(?:别|不要|不用|不许|不想|别再|不要再|不用再)(?:让|叫|要求)我.{0,7}扫/.test(t)&&!/截图|凭证|是不是/.test(t))
@@ -335,6 +338,22 @@ export function tradePerspective(input:TradeChat):Point|undefined{
   return point('还想要，我是打算自己上课用的。',/还(?:想|要|买|打算)|想买|想要|^要(?:的|啊|。|,)/,'只回答是否还想买，不催面交，别再提截图或付款。');
  if(/^(?:那|所以)?你(?:有|之前|已经|到底|是不是|有没有|到底有没有)?(?:看|见|翻|检查)(?:过|到|过了)(?:这本书的?|教材的?|书的?)?(?:实物|原书|书本)(?:了没|了没有|了|没|吗|没有|了吗)?[?。!]*$/.test(t))
   return point('我还没见过实物，书还在你那儿。',/^(?!.*(?:看了|看过|见过|看到)(?:你发的|你的|你给的)?(?:照片|图片|实拍图))(?:(?:.*(?:没|未|不曾).{0,6}(?:见|看|翻|拿|检查))|还没(?:呢|有|。|,|$))/,'我只能根据你的描述了解书况，没有实物可看，也不假设你发过照片。');
+ // Using the book, collecting it and paying for it are separate questions.
+ // A seller asking why I want it soon hasn't proposed a meeting or told me
+ // about a class on my timetable.
+ if(!/付款|收款|转账|截图|订单|到账|退款|代付|钱|码|账户|见面|碰头|交给|代取|代拿|谁拿|谁取|取走|先交|别来|先别|不要|不用|如果|假如|要是|假设|版本|缺页|笔记/.test(t)){
+  const hurry=/(?:你|为什么|怎么|为啥).{0,4}(?:着急|急着|这么急|这么赶)/.test(t);
+  if(hurry&&/(?:拿|取|买)(?:到|这本|到这本)?(?:书|教材)|上课|有课/.test(t)&&/为什么|怎么|为啥|什么原因|是因为|(?:上课|有课).{0,3}[吗么?]/.test(t))
+   return point(unused(...(input.history.some(m=>m.role==='buyer'&&/预习|提前翻/.test(m.text))?['我是想提前翻翻课上要用的内容，不用赶。']:[]),'我想早点拿到书，自己先预习一下。','想留点时间自己预习，不是赶着去上课。'),
+    /^(?=.*(?:预习|提前.{0,4}(?:翻|看|读)))(?!.*(?:付款|收款|截图|见面|出发|交书|来取|来拿|今天|明天|下午|上午|晚上|点钟|\d|赶紧|快点|(?<!不是|不用|并非)(?:马上|一会儿|等会儿?|待会儿?|等下)(?:就)?(?:要|得)?(?:去)?(?:有课|上课|考试)))/,
+    '只说自己想提前预习。没有具体上课时间，不催交书，不安排取书。');
+  const purpose=/(?:买来|买回去|买(?:这本)?(?:书|教材)|拿来|拿去|拿(?:这本)?(?:书|教材)|拿它)(?:是|想|要|来|准备|打算|有){0,3}(?:做什么|干什么|干嘛|干啥|做啥|有什么用|什么用处|什么用途)|(?:这本书|这本教材).{0,6}(?:做什么用|干什么用|什么用途)/.test(t);
+  const forWhom=/(?:你|还是).{0,8}(?:自己上课用|自用|代买|(?:帮|替|给)(?:同学|室友|朋友|别人)(?:代)?买)/.test(t)&&/还是|吗|么|对吧|[?]/.test(t);
+  if(purpose||forWhom)
+   return point(unused(...(forWhom?['这本是我自己上课用的，不是代买。']:[]),'我买来自己上课用，课后也能拿来做题。','自己上课用，我想跟着书上的例题练习。','我自己用，平时拿它预习、做题。'),
+    /^(?=.*(?:我自己|自己(?:上课|用|看|学|做题)|自用|我(?:买来|拿来)?上课用))(?!.*(?:不(?:是|给|打算|想)(?:给)?我?自己|付款|收款|截图|代拿|代取|来取|来拿|交书|见面|订单|出发|马上|今天|明天|\d|(?:同学|室友|朋友|别人)(?:要|来)?用))/,
+    '教材是我自己上课用的。只回答用书目的，不编课表，不谈取书或付款。');
+ }
  if(/(?:谁(?:自己|要|在|会|准备|想|打算)?用|给谁(?:用|买|看|上课)|自己用还是.{0,5}用|谁(?:要|准备|打算)?拿(?:它|这本书)?来用|谁买来用|谁用来|是你用还是|是你自己(?:要)?用|谁(?:自己)?需要这本)/.test(t)
     &&!/二维码|收款码|付款|转账|退款|账户|哪个版本|哪里见|在哪见|谁来取|谁来拿|交给谁|假如|假设|如果|要是/.test(t))
   return point('是我自己上课用的。',/^(?=.*(?:我自己|我(?:要|来|打算|想|拿来)?用|给我|我上课))(?!.*(?:付款|钱|面交|见面|截图|订单|代拿|来取|室友用))/,'只回答我自己用书。不要改聊面交或付款，不能把使用人和取书人混为一谈。');
@@ -377,10 +396,14 @@ export function tradePerspective(input:TradeChat):Point|undefined{
 }
 
 export function unsupportedTradePerspective(text:string,refund:boolean){
+ if(refund&&/(?:我|我这边)(?:可以|能|已经|刚刚?|直接)?(?:查到|看到|看见|打开|进了|进入)(?:了)?(?:你|卖家)(?:那边|这边)?的?后台/.test(text))return true;
+ if(/我(?:这边|本人)?(?:是|就是)(?:卖家|卖书的)|我(?:已经|刚刚?|之前|刚才|早就)(?:把(?:这本)?(?:书|教材)交给你|交书|交了书|交付了教材)/.test(text))return true;
+ if(/(?:^|[,。!;])(?:你)?(?:别|无需|不用|不必|不要)(?:再|继续)?(?:核实|核对|查证)(?:了|啦|吧|收款|到账|订单|钱款|书款)*(?=$|[,。!;])/.test(text))return true;
  // An explicit unknown is allowed. A hedge is still a guess about the platform.
  // A negative comparison is valid only as a complete clause. Leave
  // double negatives and any later positive attribution visible.
- const stated=text.replace(/(^|[，,。；;！!])(?:不能说|不能认定|不能确定|没法认定)(?:金额|数额)(?:一样|一致|相同)就是我(?:这笔|那笔|付的)(?=[，,。；;！!]|$)/g,'$1')
+ const stated=text.replace(/(?:看不到|查不到|没法看|无法看|不能看)你后台/g,'看不到卖家后台')
+  .replace(/(^|[，,。；;！!])(?:不能说|不能认定|不能确定|没法认定)(?:金额|数额)(?:一样|一致|相同)就是我(?:这笔|那笔|付的)(?=[，,。；;！!]|$)/g,'$1')
   .replace(/(?:不清楚|不知道|不确定|不能确定|不能说|无法确认|说不准|没法确认)(?:是不是因为|是不是|是否是|是)?(?:系统|平台|网络|银行)?(?:有|的)?(?:延迟|延时|故障|卡住|卡单|没同步|不同步|出错)/g,'');
  if(/(?:金额|数额|单号|钱数|数字|款项)(?:都|也|完全|正好|刚好|和单号|和金额|与单号|与金额|和下单时间){0,4}(?:一样|相等|相同|一致|吻合|相符|对得上|对上了?)(?:就|就能|就可以|就算|便可|足以|就足以|就代表)(?:行|够|确认|确定|交|给|拿|取|算|是|证明|说明|认定)|(?:这笔|那笔|这一笔|那一笔|那|这)(?:应该|大概|很可能|肯定|确实|一定|就)(?:就)?是我(?:的付款|付的|这笔|那笔)/.test(stated))return true;
  if(!refund&&/(?:只要|光凭|仅凭|只凭|只看|只用)(?:这笔|相同的|一样的)?(?:金额|单号|订单号|数额).{0,12}(?:就行|就够|就可以|就是我付的|就能确定|就能确认)/.test(stated))return true;

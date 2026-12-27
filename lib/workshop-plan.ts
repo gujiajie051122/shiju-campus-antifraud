@@ -7,7 +7,7 @@ import {cancellationMeansRefund,questionsPaymentWait,wantsRefundNotice} from './
 import type {TradeChat} from './trade-dialogue.ts';
 import {dialogueClauses} from './dialogue-clauses.ts';
 import {declinesDirectRefund,declinesEarlyPickup} from './trade-simulation.ts';
-import {jobTurnPlan} from './job-conversation.ts';
+import {asksWhatToOrganize,jobTurnPlan} from './job-conversation.ts';
 
 export type LookupInput=JobChatInput|TradeChat;
 export type LookupPlan={scope:Scope;required:ToolCall[];choices:ToolName[];follow?:ToolName;openQuestion:boolean};
@@ -81,7 +81,7 @@ export function planLookup(input:LookupInput):LookupPlan|undefined{
    const t=postingText;
    if(/岗位名称|职位|单位|公司|机构|工作室|什么岗位|岗位叫|哪家|招什么/.test(t))need('read_job_posting','position');
    if(/编号|代码|是否一致|对得上/.test(t))need('read_job_posting','code');
-   if(/做什么|干什么|做啥|工作内容|工作是(?:什么|啥)|职责|负责什么/.test(t))need('read_job_posting','work');
+   if(asksWhatToOrganize.test(t)||/做什么|干什么|做啥|工作内容|工作是(?:什么|啥)|职责|负责什么/.test(t))need('read_job_posting','work');
    if(/工时|几小时|几个小时|时长|每周|一周|工作时间|多长时间/.test(t))need('read_job_posting','hours');
    if(/工资|报酬|薪|结算|计酬|工钱|待遇|多少钱/.test(t))need('read_job_posting','pay');
   }
